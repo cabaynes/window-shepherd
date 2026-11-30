@@ -3,7 +3,7 @@
 Free, open-source Swift menu-bar Mac app: the standalone version of the Hammerspoon window mover in `~/CLAUDE/window-mover`. Public repo `cabaynes/window-shepherd`; website windowshepherd.com.
 
 ## About the user
-Non-technical founder. See universal `user_profile.md` for collaboration preferences.
+Who Charles is and how to work with him: universal `user_profile.md` — the one source; don't restate it here.
 
 ## Project goals
 - A free gift to Mac users who keep many windows from the same app across many apps and plug/unplug external monitors often — pitched as *different from* Rectangle, not better — and a portfolio piece for Charles (polish matters).
