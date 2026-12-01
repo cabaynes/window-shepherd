@@ -55,7 +55,7 @@ extension Shepherd {
             frozenStore.save(FrozenState(copies: book.frozen, lastChangeKey: key, lastChangeAt: nowSeconds))
             store.save(book.layouts)
             retryOffer = nil   // its targets were for the old setup
-            for id in firstSeen.keys { leaveFirstSeen(id) }   // macOS is moving windows now: the restore's job
+            for id in Array(firstSeen.keys) { leaveFirstSeen(id) }   // macOS is moving windows now: the restore's job
             draggedNew = []                                   // and where it puts them isn't yours
             setFlashing(false)
             resumeRestore = false   // that restore was for the old setup

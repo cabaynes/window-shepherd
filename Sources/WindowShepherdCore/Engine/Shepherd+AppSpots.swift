@@ -187,7 +187,7 @@ extension Shepherd {
             }
             ready.append(w)
         }
-        for id in firstSeen.keys where !shown.contains(id) { leaveFirstSeen(id) }   // closed, minimized, another Space
+        for id in Array(firstSeen.keys) where !shown.contains(id) { leaveFirstSeen(id) }   // closed, minimized, another Space
         guard !ready.isEmpty else { return }
         for w in ready { leaveFirstSeen(String(w.id)) }   // decided now: placed, or left where it is
         placeNew(ready, screens: screens, key: key, existing: existing)

@@ -144,7 +144,7 @@ public final class LayoutBook {
             }
         }
         lastSeenAt = seenNow
-        for (id, e) in layout where now - e.seen > forgetAfter {
+        for id in layout.filter({ now - $0.value.seen > forgetAfter }).map(\.key) {
             layout[id] = nil
             result.changed = true
         }
@@ -226,9 +226,10 @@ public final class LayoutBook {
         for w in windows { nowAt[String(w.id)] = Geometry.whereIs(w.frame, in: screens) }
         var plan: [pid_t: [UInt32: RestoreTarget]] = [:]
         var n = PlanCounts(remembered: layout.count)
+        var quitIDs = Set<String>()
         for (id, e) in layout {
             if !running.contains(e.pid) {
-                layout[id] = nil                       // that app has quit; its windows are gone
+                quitIDs.insert(id)                     // that app has quit; its windows are gone
                 n.appQuit += 1
             } else if let p = protect[id], let at = nowAt[id], !Geometry.sameSpot(at, p) {
                 restoredIds.insert(id)                 // an earlier pass missed it and you've since moved it
@@ -247,6 +248,7 @@ public final class LayoutBook {
                 n.toMove += 1
             }
         }
+        for id in quitIDs { layout[id] = nil }
         planCounts = n
         layouts[key] = layout
         return plan

@@ -31,6 +31,11 @@ final class KeyRecorder {
             guard type == .keyDown else { return Unmanaged.passUnretained(event) }
             let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
             let flags = event.flags
+            // ⌘Q quits even while recording (with no other modifier): recording it
+            // would trap the window with no way out but the mouse.
+            if code == 12 && flags.intersection([.maskCommand, .maskShift, .maskControl, .maskAlternate]) == .maskCommand {
+                return Unmanaged.passUnretained(event)
+            }
             DispatchQueue.main.async { MainActor.assumeIsolated { rec.onKey?(code, flags) } }
             return nil   // swallow it
         }, userInfo: me) {

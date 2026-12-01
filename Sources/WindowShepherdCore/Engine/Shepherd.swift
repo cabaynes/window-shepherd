@@ -8,9 +8,14 @@ public struct Selection: Equatable {
     public var byPid: [pid_t: Set<UInt32>]?
     public var quiet = false
     public var retry = false
+    /// Menu picks name one exact window: match its id first. Keyboard snaps keep
+    /// the focused window first (after ⌘` the focused window isn't the listed one).
+    public var preferWindowID = false
 
-    public init(pid: pid_t? = nil, winId: UInt32? = nil, byPid: [pid_t: Set<UInt32>]? = nil, quiet: Bool = false, retry: Bool = false) {
+    public init(pid: pid_t? = nil, winId: UInt32? = nil, byPid: [pid_t: Set<UInt32>]? = nil, quiet: Bool = false,
+                retry: Bool = false, preferWindowID: Bool = false) {
         self.pid = pid; self.winId = winId; self.byPid = byPid; self.quiet = quiet; self.retry = retry
+        self.preferWindowID = preferWindowID
     }
 
     public static let everything = Selection()
@@ -244,7 +249,9 @@ public final class Shepherd {
                     // Asked once; matched only on a real id (two unreadable ids aren't the same window).
                     let f = system.focusedWindow(pid: pid)
                     let focused = f.flatMap { $0.windowID }.flatMap { id in wins.first { $0.windowID == id } }
-                    guard let target = focused ?? wins.first(where: { $0.windowID == winId }) ?? f,
+                    let byID = wins.first { $0.windowID == winId }
+                    let ordered = sel.preferWindowID ? [byID, focused, f].compactMap { $0 } : [focused, byID, f].compactMap { $0 }
+                    guard let target = ordered.first,
                           let frame = target.frame() ?? cgFrame else { return .noAnswer }
                     if target.isFullScreen { return .fullScreen }
                     guard let r = placer.frame(for: frame, screens: screens, main: main) else { return .nothingToDo }
@@ -344,9 +351,10 @@ public final class Shepherd {
         for w in windows where ids.contains(String(w.id)) { recordSpot(w, key: key, screens: screens) }
     }
 
-    /// The front app (whole app) or its front window; nil if no app is in front.
+    /// The front app (whole app) or its front window; nil if no app is in front,
+    /// or the front app is Window Shepherd itself (its own windows aren't movable).
     func frontSel(wholeApp: Bool) -> Selection? {
-        guard let pid = system.frontmostPID() else { return nil }
+        guard let pid = system.frontmostPID(), pid != getpid() else { return nil }
         if wholeApp { return Selection(pid: pid) }
         let first = system.visibleWindows().first { $0.pid == pid }   // front to back: its front window
         return Selection(pid: pid, winId: first?.id ?? 0, quiet: true)  // 0 = not listed: use the focused window
@@ -385,7 +393,9 @@ public final class Shepherd {
         let label = "\(dest.name) (\(sizeLabel(f)))"
         switch scope {
         case .all: apply(.everything, placer: placer, label: label)
-        case .app: apply(Selection(pid: system.frontmostPID() ?? -1), placer: placer, label: label)
+        case .app:
+            guard let pid = system.frontmostPID(), pid != getpid() else { return }
+            apply(Selection(pid: pid), placer: placer, label: label)
         case .window:
             guard let sel = frontSel(wholeApp: false) else { return }
             apply(sel, placer: placer, label: label)

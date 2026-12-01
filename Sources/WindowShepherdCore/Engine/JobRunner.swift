@@ -128,13 +128,16 @@ public final class JobRunner {
     }
 
     /// Safety net: a job that outlived its own deadline by 5 s is stale; drop
-    /// it so it can't pause snapshots (and so auto-restore) forever.
+    /// it so it can't pause snapshots (and so auto-restore) forever. Its `done`
+    /// still runs, as out of time: otherwise a chained move or a restore would
+    /// never settle, offer its retry, or mark the book settled.
     public func clearIfStale(now: Date) {
         guard let job = active, now > job.deadline.addingTimeInterval(5) else { return }
         Log.info("cleared a stale job")
         active = nil
         job.task?.cancel()
         job.ctx.end()
+        job.done(.outOfTime)
         onBusyChanged?()
     }
 }

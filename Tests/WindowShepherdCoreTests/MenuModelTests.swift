@@ -78,7 +78,7 @@ final class MenuModelTests: XCTestCase {
         guard case let .item(_, k0, a0, _) = children[0], case let .item(_, k1, a1, _) = children[1] else { return XCTFail() }
         XCTAssertEqual(k0, "⌥⌘F")
         XCTAssertEqual(k1, "⌃⌥⌘F")
-        XCTAssertEqual(a0, .apply(Selection(pid: 10, winId: 1), .unit(UnitRect(x: 0, y: 0, w: 1, h: 1), .own), label: "Full screen"))
+        XCTAssertEqual(a0, .apply(Selection(pid: 10, winId: 1, preferWindowID: true), .unit(UnitRect(x: 0, y: 0, w: 1, h: 1), .own), label: "Full screen"))
         XCTAssertEqual(a1, .apply(Selection(pid: 10), .unit(UnitRect(x: 0, y: 0, w: 1, h: 1), .own), label: "Full screen"))
         XCTAssertEqual(Array(titles(menu).prefix(15)), ["Full screen", "90%", "60%", "Center (keep size)", "-",
             "Left half", "Right half", "Top half", "Bottom half", "-", "Top left", "Top right", "Bottom left", "Bottom right", "-"])
@@ -139,7 +139,7 @@ final class MenuModelTests: XCTestCase {
         XCTAssertEqual(k, "⌃⌥⌘2⇧", "everything")
         guard case let .item(_, _, action, _) = scopes[0] else { return XCTFail() }
         let ninety = Placer.fraction(0.9, on: .fixed(uuid: dell.uuid))
-        XCTAssertEqual(action, .moveTo(uuid: dell.uuid, name: "DELL (2)", ninety, Selection(pid: 10, winId: 1), label: "DELL (2) (90%)"))
+        XCTAssertEqual(action, .moveTo(uuid: dell.uuid, name: "DELL (2)", ninety, Selection(pid: 10, winId: 1, preferWindowID: true), label: "DELL (2) (90%)"))
     }
 
     func testReferenceRowsAreNotDisabledItems() {

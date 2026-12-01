@@ -67,11 +67,14 @@ final class JobRunnerTests: XCTestCase {
 
     func testClearIfStale() {
         let r = JobRunner()
-        r.run(.move, steps: [{ _ in 10 }], deadline: 1) { _ in }
+        var problem: JobProblem?? = .none
+        r.run(.move, steps: [{ _ in 10 }], deadline: 1) { problem = .some($0) }
         r.clearIfStale(now: Date().addingTimeInterval(3))
         XCTAssertNotNil(r.current, "within deadline + 5 s")
+        XCTAssertEqual(problem, .none, "not cleared yet")
         r.clearIfStale(now: Date().addingTimeInterval(7))
         XCTAssertNil(r.current)
+        XCTAssertEqual(problem, .some(.outOfTime), "a stale job still reports, so its done can settle")
     }
 
     func testBusyCallback() async {

@@ -22,20 +22,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let queryNotification = Notification.Name("com.windowshepherd.WindowShepherd.query")
 
     private var isDuplicate = false
+    /// Set once the app has really launched: a copy still waiting out the
+    /// duplicate check must not post the "off" notice on the way out.
+    private var launched = false
+    /// A previous copy was still around at launch: its "off" notice may land after ours.
+    private var racedWithDuplicate = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // One copy at a time: two would fight over the same keys and the same windows
         // (seen 2026-11-24: a stale build in build/dmg opened alongside the real one).
+        // A copy that's mid-termination still counts as running for a moment, so
+        // quitting + relaunching quickly could leave zero copies: wait it out first.
+        checkForDuplicate(triesLeft: 6)
+    }
+
+    private func checkForDuplicate(triesLeft: Int) {
         let me = ProcessInfo.processInfo.processIdentifier
-        if let id = Bundle.main.bundleIdentifier,
-           let other = NSRunningApplication.runningApplications(withBundleIdentifier: id)
-               .first(where: { $0.processIdentifier != me && !$0.isTerminated }) {
+        let other = Bundle.main.bundleIdentifier.flatMap {
+            NSRunningApplication.runningApplications(withBundleIdentifier: $0)
+                .first { $0.processIdentifier != me && !$0.isTerminated }
+        }
+        guard let other else { launchApp(); return }
+        racedWithDuplicate = true
+        guard triesLeft > 0 else {
             Log.info("another copy is already running (\(other.bundleURL?.path ?? "pid \(other.processIdentifier)")); this one quits")
             isDuplicate = true
             Log.flush()   // the line is written in the background; quitting would drop it
             NSApp.terminate(nil)
             return
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            MainActor.assumeIsolated { self?.checkForDuplicate(triesLeft: triesLeft - 1) }
+        }
+    }
+
+    private func launchApp() {
+        launched = true
         Log.info("Window Shepherd \(Bundle.main.shortVersion) started")
         updater = Updater()
         shepherd = Shepherd(system: LiveWindowSystem(), store: LayoutStore())
@@ -99,10 +121,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Development: `open "Window Shepherd.app" --args -WSOpenSettings YES` opens Customize Shortcuts.
         if UserDefaults.standard.bool(forKey: "WSOpenSettings") { perform(.customize) }
         #endif
+        if racedWithDuplicate {
+            // The copy we waited out may post its "off" notice after our "on": say it again.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                MainActor.assumeIsolated { self?.announce() }
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        guard !isDuplicate else { return }   // the running copy is still on: don't say otherwise
+        guard launched, !isDuplicate else { return }   // quitting before launch, or the running copy is still on
         DistributedNotificationCenter.default().postNotificationName(Self.activeNotification, object: "0",
                                                                      userInfo: nil, deliverImmediately: true)
     }

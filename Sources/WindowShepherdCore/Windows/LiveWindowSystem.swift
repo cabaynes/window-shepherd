@@ -145,6 +145,8 @@ final class AXWindow: WindowHandle {
 /// timeout — the system-wide element (the default for all) and, as a second
 /// guard, each app and window element we create.
 public final class LiveWindowSystem: WindowSystem {
+    /// The monitor callback can run off the main thread; every access is locked.
+    private let mouseLock = NSLock()
     private var mouseUsed: Date?
     private var mouseDragged: Date?
     /// The window the left button last went down on, and recent drags by the window they began on.
@@ -158,6 +160,7 @@ public final class LiveWindowSystem: WindowSystem {
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged]) { [weak self] event in
             guard let self else { return }
             let now = Date()
+            self.mouseLock.lock()
             self.mouseUsed = now
             if event.type == .leftMouseDown {
                 // One window-server lookup per click: which window is under the mouse.
@@ -169,12 +172,13 @@ public final class LiveWindowSystem: WindowSystem {
                     self.dragsByWindow[UInt32(self.downWindow)] = now
                 }
             }
+            self.mouseLock.unlock()
         }
     }
 
-    public func lastMouseUse() -> Date? { mouseUsed }
-    public func lastMouseDrag() -> Date? { mouseDragged }
-    public func lastMouseDrag(of id: UInt32) -> Date? { dragsByWindow[id] }
+    public func lastMouseUse() -> Date? { mouseLock.lock(); defer { mouseLock.unlock() }; return mouseUsed }
+    public func lastMouseDrag() -> Date? { mouseLock.lock(); defer { mouseLock.unlock() }; return mouseDragged }
+    public func lastMouseDrag(of id: UInt32) -> Date? { mouseLock.lock(); defer { mouseLock.unlock() }; return dragsByWindow[id] }
     public func enhancedUIOff(pid: pid_t) -> Bool { AXWindow.enhancedOff(pid) }
     public func enhancedUIOn(pid: pid_t) { AXWindow.enhancedOn(pid) }
 

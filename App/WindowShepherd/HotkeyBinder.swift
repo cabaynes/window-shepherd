@@ -25,6 +25,10 @@ final class HotkeyBinder {
     private(set) var rectangleShared: [Combo] = []
     /// Every key Rectangle uses while it runs (bound by us or not), by Combo.id.
     private var rectangleKeys: Set<String> = []
+    /// Rectangle's shortcuts as last read from its preferences; re-read at most
+    /// every `rectanglePrefsTTL` (launch/quit notifications bypass it).
+    private var rectanglePrefs: (keys: Set<String>, at: Date)?
+    private static let rectanglePrefsTTL: TimeInterval = 10
     var onRectangleSharedChanged: (([Combo]) -> Void)?
     /// False while Accessibility is missing: nothing is registered.
     var active = false { didSet { if active != oldValue { apply(config, save: false) } } }
@@ -46,7 +50,10 @@ final class HotkeyBinder {
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
                 guard Self.bundleID(n) == Self.rectangleID else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { self?.syncRectangle() } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated {
+                    self?.rectanglePrefs = nil   // it may have changed its keys
+                    self?.syncRectangle()
+                } }
             }
         }
     }
@@ -64,6 +71,7 @@ final class HotkeyBinder {
         menuKey = nil
         config = cfg
         bindings = derive(cfg)
+        rectanglePrefs = nil   // rebinds are rare: read Rectangle's keys fresh
         rectangleKeys = currentRectangleKeys()   // never grab a key Rectangle holds, even briefly
         if active {
             for b in bindings {
@@ -149,8 +157,17 @@ final class HotkeyBinder {
     }
 
     private func currentRectangleKeys(launching: Bool = false) -> Set<String> {
-        guard launching || shepherd.system.isRunning(bundleID: Self.rectangleID) else { return [] }
-        return Set(BackgroundShortcuts.rectangleLive().map(\.combo.id))
+        guard launching || shepherd.system.isRunning(bundleID: Self.rectangleID) else {
+            rectanglePrefs = nil
+            return []
+        }
+        // The 2 s tick only needs fresh prefs occasionally; a launch reads them now.
+        if !launching, let p = rectanglePrefs, Date().timeIntervalSince(p.at) < Self.rectanglePrefsTTL {
+            return p.keys
+        }
+        let keys = Set(BackgroundShortcuts.rectangleLive().map(\.combo.id))
+        rectanglePrefs = (keys, Date())
+        return keys
     }
 
     /// The formatted shortcut for a binding (⌃⌥⌘ key ⇧), or nil if none is bound.

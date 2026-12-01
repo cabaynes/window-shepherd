@@ -151,7 +151,8 @@ public enum MenuModel {
         func k(_ n: Int) -> String? { n < keys.count ? keys[n] : nil }
         var items: [MenuNode] = []
         if let f = ctx.front {
-            items.append(.item(title: "This window (\(f.name))", keys: k(0), action: act(Selection(pid: f.pid, winId: ctx.frontWin))))
+            items.append(.item(title: "This window (\(f.name))", keys: k(0),
+                               action: act(Selection(pid: f.pid, winId: ctx.frontWin, preferWindowID: true))))
             items.append(.item(title: "All \(f.name) windows (\(f.count))", keys: k(1), action: act(Selection(pid: f.pid))))
             items.append(.separator)
         }
