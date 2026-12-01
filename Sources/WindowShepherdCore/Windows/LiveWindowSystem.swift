@@ -197,9 +197,10 @@ public final class LiveWindowSystem: WindowSystem {
     public func appName(pid: pid_t) -> String? { NSRunningApplication(processIdentifier: pid)?.localizedName }
 
     public func bundleID(pid: pid_t) -> String? { NSRunningApplication(processIdentifier: pid)?.bundleIdentifier }
-    public func usesDocuments(pid: pid_t) -> Bool {
+    public func usesDocuments(pid: pid_t) -> Bool? {
         guard let url = NSRunningApplication(processIdentifier: pid)?.bundleURL,
-              let types = Bundle(url: url)?.infoDictionary?["CFBundleDocumentTypes"] as? [[String: Any]] else { return false }
+              let info = Bundle(url: url)?.infoDictionary else { return nil }
+        let types = info["CFBundleDocumentTypes"] as? [[String: Any]] ?? []
         return types.contains { $0["NSDocumentClass"] != nil }
     }
 

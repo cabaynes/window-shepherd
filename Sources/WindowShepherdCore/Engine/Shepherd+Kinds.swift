@@ -22,12 +22,13 @@ extension Shepherd {
     enum DocumentTest { case never, showsFile, always }
 
     /// `always` for the built-in list; `showsFile` for document-framework apps (Preview, Pages,
-    /// Word; Safari too, whose browser windows show no file); otherwise `never`. Read once per app.
-    func documentTest(pid: pid_t, bundle: String?) -> DocumentTest {
+    /// Word; Safari too, whose browser windows show no file); otherwise `never`.
+    /// nil = the app's Info.plist hasn't been read yet: the kind worker reads it (file access
+    /// stays off the main thread) and `documentFramework` keeps the answer.
+    func knownDocumentTest(bundle: String?) -> DocumentTest? {
         guard let bundle else { return .never }
         if Self.documentApps.contains(bundle) { return .always }
-        if documentFramework[bundle] == nil { documentFramework[bundle] = system.usesDocuments(pid: pid) }
-        return documentFramework[bundle] == true ? .showsFile : .never
+        return documentFramework[bundle].map { $0 ? .showsFile : .never }
     }
 
     /// A standard window's kind from its title, for apps in `mainWindowTitleMarks`.
@@ -56,11 +57,13 @@ extension Shepherd {
             let bundle = system.bundleID(pid: pid)
             let checkButton = bundle.map(Self.panelsWithoutFullScreenButton.contains) == true
             let titleMark = bundle.flatMap { Self.mainWindowTitleMarks[$0] }
-            let docTest = documentTest(pid: pid, bundle: bundle)
+            let knownTest = knownDocumentTest(bundle: bundle)
             Task { @MainActor [weak self] in
-                let answers: (kinds: [UInt32: Bool?], docs: Set<UInt32>, complete: Bool)? = await worker.run {
+                let answers: (kinds: [UInt32: Bool?], docs: Set<UInt32>, framework: Bool?, complete: Bool)? = await worker.run {
                     // A failed or timed-out list says nothing about the windows: record nothing.
                     guard let list = try? system.appWindows(pid: pid) else { return nil }
+                    let framework = knownTest == nil ? system.usesDocuments(pid: pid) : nil
+                    let docTest = knownTest ?? (framework == true ? .showsFile : .never)
                     var out: [UInt32: Bool?] = [:]
                     var docs = Set<UInt32>()
                     var complete = true   // every listed window's id was read
@@ -82,11 +85,12 @@ extension Shepherd {
                             }
                         }
                     }
-                    return (out, docs, complete)
+                    return (out, docs, framework, complete)
                 }
                 guard let self else { return }
                 self.kindsInFlight.remove(pid)
                 guard let answers else { return }
+                if let bundle, let framework = answers.framework { self.documentFramework[bundle] = framework }
                 for id in ids {
                     let key = String(id)
                     if let known = answers.kinds[id], let isStandard = known {

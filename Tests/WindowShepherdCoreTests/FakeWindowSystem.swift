@@ -61,6 +61,8 @@ final class FakeWindowSystem: WindowSystem {
     var bundles: Set<String> = []
     var documents: [UInt32: String] = [:]        // AXDocument per window
     var documentApps: Set<pid_t> = []            // apps built on the document framework
+    var unreadablePlist: Set<pid_t> = []         // usesDocuments can't tell (nil)
+    var usesDocumentsOnMain = 0                  // reads made on the main thread (must stay 0)
     var bundleOf: [pid_t: String] = [:]
     var launched: [pid_t: Date] = [:]
     var nonStandard: Set<UInt32> = []            // subrole isn't standard (dialogs, palettes)
@@ -123,7 +125,12 @@ final class FakeWindowSystem: WindowSystem {
     func isRunning(bundleID: String) -> Bool { locked { bundles.contains(bundleID) } }
     func appName(pid: pid_t) -> String? { locked { apps[pid] } }
     func bundleID(pid: pid_t) -> String? { locked { bundleOf[pid] } }
-    func usesDocuments(pid: pid_t) -> Bool { locked { documentApps.contains(pid) } }
+    func usesDocuments(pid: pid_t) -> Bool? {
+        locked {
+            if Thread.isMainThread { usesDocumentsOnMain += 1 }
+            return unreadablePlist.contains(pid) ? nil : documentApps.contains(pid)
+        }
+    }
     func bundleID(appName: String) -> String? {
         locked { apps.first { $0.value == appName }.flatMap { bundleOf[$0.key] } ?? bundleByName[appName] }
     }

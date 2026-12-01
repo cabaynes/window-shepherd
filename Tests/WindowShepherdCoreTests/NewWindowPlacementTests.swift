@@ -775,6 +775,33 @@ final class NewWindowPlacementTests: XCTestCase {
         XCTAssertEqual(sys.frameOf(5)?.minX ?? 0, 1100, accuracy: 0.5)
     }
 
+    /// Reading an app's Info.plist is file access: never on the main thread (it could wait on a disk).
+    func testDocumentFrameworkIsReadOffTheMainThread() async {
+        let s = make()
+        sys.documentApps = [50]
+        sys.documents[5] = "file:///Users/x/a.pdf"
+        addApp(50, "Preview", windows: [(5, rect(100))], bundle: Self.preview)
+        await settleAndTick(s, 5)
+        XCTAssertTrue(s.isDocumentWindow("5"))
+        XCTAssertEqual(sys.usesDocumentsOnMain, 0)
+    }
+
+    /// An Info.plist that couldn't be read is asked again for the next window, not taken as "no".
+    func testUnreadablePlistIsAskedAgain() async {
+        let s = make()
+        sys.documentApps = [50]
+        sys.unreadablePlist = [50]
+        sys.documents[5] = "file:///Users/x/a.pdf"
+        sys.documents[6] = "file:///Users/x/b.pdf"
+        addApp(50, "Preview", windows: [(5, rect(100))], bundle: Self.preview)
+        await settleAndTick(s, 5)
+        XCTAssertFalse(s.isDocumentWindow("5"))
+        sys.unreadablePlist = []
+        sys.locked { sys.windows.append(CGWindow(id: 6, pid: 50, app: "Preview", title: "", frame: rect(200))) }
+        await settleAndTick(s, 6)
+        XCTAssertTrue(s.isDocumentWindow("6"))
+    }
+
     func testUnitLabel() {
         XCTAssertEqual(Shepherd.unitLabel(ninety), "90% centered")
         XCTAssertEqual(Shepherd.unitLabel(full), "Full screen")

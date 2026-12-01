@@ -44,8 +44,9 @@ public protocol WindowSystem: AnyObject {
     func appName(pid: pid_t) -> String?          // main
     func bundleID(pid: pid_t) -> String?         // main
     /// Whether the app is built on Apple's document framework (an `NSDocumentClass` in its
-    /// Info.plist's document types): Preview, TextEdit, Pages, Word. Reads a file; cache it.
-    func usesDocuments(pid: pid_t) -> Bool       // main
+    /// Info.plist's document types): Preview, TextEdit, Pages, Word. nil = couldn't read it.
+    /// Reads a file, so it's a *worker* call (a disk can be slow to answer); cache the answer.
+    func usesDocuments(pid: pid_t) -> Bool?      // worker
     /// The bundle ID of the app with this name: running, else installed. For the one-time seed only.
     func bundleID(appName: String) -> String?    // main
     func launchDate(pid: pid_t) -> Date?         // main
