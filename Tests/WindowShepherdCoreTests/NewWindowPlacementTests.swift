@@ -741,6 +741,18 @@ final class NewWindowPlacementTests: XCTestCase {
         XCTAssertEqual(sys.setCount(5), 0)
     }
 
+    /// Xcode is built on the document framework, but it's an editor like VS Code (Charles, 2026-11-30).
+    func testXcodeWindowIsStillPlaced() async {
+        let s = make()
+        seedFreeSpot(s, ninety, on: dell, bundle: "com.apple.dt.Xcode")
+        sys.documentApps = [80]
+        sys.documents[5] = "file:///Users/x/App.xcodeproj/"
+        addApp(80, "Xcode", windows: [(5, rect(100))], bundle: "com.apple.dt.Xcode")
+        await settle(s, 5)
+        XCTAssertEqual(sys.frameOf(5), dell90)
+        XCTAssertFalse(s.isDocumentWindow("5"))
+    }
+
     /// A web address (Chrome's windows carry one) isn't a document.
     func testWebAddressIsNotADocument() async {
         let s = make()

@@ -149,7 +149,8 @@ extension Shepherd {
         for w in windows {
             let id = String(w.id)
             // An unknown kind waits for a later pass; a window that holds a spot is in it, or being placed.
-            guard layout[id] == nil, !book.restoredIds.contains(id), isMainWindow(id) == true,
+            // A document with no entry here (opened while undocked) stays where it is (Charles, 2026-11-30).
+            guard layout[id] == nil, !book.restoredIds.contains(id), isMainWindow(id) == true, !isDocumentWindow(id),
                   !spots.holds(key: key, window: id), plan?[w.pid]?[w.id] == nil,
                   let bundle = system.bundleID(pid: w.pid), byApp[bundle]?.isEmpty == false else { continue }
             byBundle[bundle, default: []].append(w)
@@ -188,7 +189,7 @@ extension Shepherd {
         var n = 0
         defer { if n > 0 { Log.info("\(n) window\(n == 1 ? "" : "s") opened while undocked → \(target.name) (\(undocked.size.rawValue))") } }
         for w in windows where book.homeless.contains(String(w.id)) && !book.restoredIds.contains(String(w.id))
-            && plan?[w.pid]?[w.id] == nil {
+            && plan?[w.pid]?[w.id] == nil && !isDocumentWindow(String(w.id)) {   // documents: left where they are
             // Dragged since the screen change, before this pass: yours, left where you put it.
             // Only a window seen on a screen at the change can be said to have moved since.
             if system.lastMouseDrag(of: w.id).map({ $0 > changedAtDate }) == true, let was = homelessAt[String(w.id)] ?? nil, !Geometry.sameSpot(Geometry.whereIs(w.frame, in: screens), was) {

@@ -24,6 +24,14 @@ Photoshop and the like) opens a new window, it stays exactly where and how the a
 - Browsers, editors and Finder keep today's new-window placement (Safari and Chrome ⌘N, VS Code
   windows going to Full screen).
 
+## Decided after the review (Charles, 2026-11-30)
+
+- **A document opened while undocked stays where it is at replug.** It has no entry for the
+  docked setup, so it would otherwise go to its app's spot (Preview's was full screen) or the
+  undocked default. A document window remembered in the docked setup is still put back.
+- **Xcode keeps placement.** It's built on the document framework but is an editor, like VS Code
+  (`Shepherd.editorApps`).
+
 ## Anti-goals
 
 - Safari or VS Code new windows stop being placed (both carry one of the two signs below).

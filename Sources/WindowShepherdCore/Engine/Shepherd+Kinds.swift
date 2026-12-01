@@ -18,6 +18,10 @@ extension Shepherd {
     /// them: every new main window of theirs is a document (left where the app put it).
     static let documentApps: Set<String> = ["org.videolan.vlc", "com.colliderli.iina", "com.adobe.Photoshop"]
 
+    /// Editors built on the document framework whose new windows still go to their usual spot,
+    /// like VS Code's (Charles, 2026-11-30).
+    static let editorApps: Set<String> = ["com.apple.dt.Xcode"]
+
     /// How a new main window of this app is told to be a document.
     enum DocumentTest { case never, showsFile, always }
 
@@ -26,7 +30,7 @@ extension Shepherd {
     /// nil = the app's Info.plist hasn't been read yet: the kind worker reads it (file access
     /// stays off the main thread) and `documentFramework` keeps the answer.
     func knownDocumentTest(bundle: String?) -> DocumentTest? {
-        guard let bundle else { return .never }
+        guard let bundle, !Self.editorApps.contains(bundle) else { return .never }
         if Self.documentApps.contains(bundle) { return .always }
         return documentFramework[bundle].map { $0 ? .showsFile : .never }
     }

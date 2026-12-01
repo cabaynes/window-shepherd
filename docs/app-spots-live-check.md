@@ -24,3 +24,4 @@ Document windows (added 2026-11-30):
 - [ ] 9. Open a PDF in Preview. It opens at Preview's own size and place, not full screen, and the log says "Preview window … is a document: left where Preview put it".
 - [ ] 10. Press ⌘N in Safari. It still goes to its usual spot.
 - [ ] 11. With a Preview window open on the big screen, unplug it and plug it back in. The Preview window comes back where it was.
+- [ ] 12. Unplug the big screen, open a PDF in Preview on the laptop, then plug it back in. The PDF stays on the laptop.

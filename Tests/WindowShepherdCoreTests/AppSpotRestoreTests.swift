@@ -198,6 +198,29 @@ final class AppSpotRestoreTests: XCTestCase {
         XCTAssertTrue(log().contains("Safari window \(other) → DELL (90% centered), opened while undocked"), log())
     }
 
+    // Charles, 2026-11-30: a PDF opened while unplugged stays on the laptop at replug, not sent to
+    // Preview's spot (full screen) or the undocked default. Only document windows; others as above.
+
+    func testPlugInLeavesDocumentOpenedWhileUndockedWhereItIs() async {
+        let s = make(spots: [dockedKey: ["test.Preview": [AppSpot(id: "D", scr: dell.uuid, unit: sixty, used: used)]]])
+        sys.documentApps = [50]
+        sys.documents[7] = "file:///Users/x/a.pdf"
+        await openWhileUndockedThenPlugIn(s, pid: 50, app: "Preview", id: 7)
+        XCTAssertTrue(s.isDocumentWindow("7"))
+        XCTAssertEqual(sys.frameOf(7), rect(40), "left on the laptop")
+        XCTAssertEqual(sys.setCount(7), 0)
+    }
+
+    func testPlugInLeavesDocumentOpenedWhileUndockedOffTheUndockedDefault() async {
+        let s = make()
+        XCTAssertTrue(s.undocked.enabled)
+        sys.documentApps = [50]
+        sys.documents[7] = "file:///Users/x/a.pdf"
+        await openWhileUndockedThenPlugIn(s, pid: 50, app: "Preview", id: 7)
+        XCTAssertEqual(sys.frameOf(7), rect(40), "left on the laptop")
+        XCTAssertFalse(log().contains("opened while undocked"), log())
+    }
+
     func testPlugInUndockedDefaultForAppWithoutSpots() async {
         let s = make()
         await openWhileUndockedThenPlugIn(s, pid: 30, app: "Notes", id: 7)
