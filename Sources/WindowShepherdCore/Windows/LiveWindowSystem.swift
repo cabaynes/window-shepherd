@@ -103,6 +103,12 @@ final class AXWindow: WindowHandle {
         }
     }
 
+    var document: String? {
+        var ref: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXDocumentAttribute as CFString, &ref) == .success else { return nil }
+        return ref as? String
+    }
+
     var isResizable: Bool {
         var settable = DarwinBoolean(false)
         return AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &settable) == .success
@@ -191,6 +197,11 @@ public final class LiveWindowSystem: WindowSystem {
     public func appName(pid: pid_t) -> String? { NSRunningApplication(processIdentifier: pid)?.localizedName }
 
     public func bundleID(pid: pid_t) -> String? { NSRunningApplication(processIdentifier: pid)?.bundleIdentifier }
+    public func usesDocuments(pid: pid_t) -> Bool {
+        guard let url = NSRunningApplication(processIdentifier: pid)?.bundleURL,
+              let types = Bundle(url: url)?.infoDictionary?["CFBundleDocumentTypes"] as? [[String: Any]] else { return false }
+        return types.contains { $0["NSDocumentClass"] != nil }
+    }
 
     public func bundleID(appName: String) -> String? {
         if let a = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == appName }),

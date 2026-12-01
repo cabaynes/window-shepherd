@@ -37,13 +37,13 @@ case "cg":   // every CoreGraphics window of an app, on screen or not: what macO
 case "ax":   // after a pause: what Accessibility says about each of the front app's windows (tells pop-ups from real windows)
     Thread.sleep(forTimeInterval: Double(args.dropFirst().first ?? "") ?? 5)
     guard let pid = system.frontmostPID() else { print("no front app"); exit(1) }
-    print("front app: \(system.appName(pid: pid) ?? "?")  (\(Date()))")
+    print("front app: \(system.appName(pid: pid) ?? "?")  (\(Date()))  document-based: \(system.usesDocuments(pid: pid) ? "yes" : "no")")
     guard let wins = try? system.appWindows(pid: pid) else { print("  not readable (give this terminal Accessibility)"); exit(1) }
-    print("id\tstandard\tfull-screen button\tresizable\tx y w h\ttitle")
+    print("id\tstandard\tfull-screen button\tresizable\tx y w h\ttitle\tdocument")
     func yn(_ b: Bool?) -> String { b.map { $0 ? "yes" : "no" } ?? "no answer" }
     for w in wins {
         print("\(w.windowID.map(String.init) ?? "?")\t\(yn(w.isStandard))\t\(yn(w.hasFullScreenButton))\t"
-              + "\(yn(w.isResizable))\t\(w.frame().map(fmt) ?? "?")\t\(w.title ?? "")")
+              + "\(yn(w.isResizable))\t\(w.frame().map(fmt) ?? "?")\t\(w.title ?? "")\t\(w.document ?? "-")")
     }
 case "screens":
     for d in Screens.destinations(system.screens()) {

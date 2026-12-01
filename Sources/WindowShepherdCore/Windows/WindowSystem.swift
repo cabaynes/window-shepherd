@@ -19,6 +19,9 @@ public protocol WindowHandle: AnyObject {
     var title: String? { get }
     /// Whether the app lets the window's size change.
     var isResizable: Bool { get }
+    /// The file or address the window shows (`AXDocument`: `file://…` for a document,
+    /// `https://…` in Chrome); nil when it shows none or the app didn't answer.
+    var document: String? { get }
 }
 
 public struct AXFailure: Error, Equatable {
@@ -40,6 +43,9 @@ public protocol WindowSystem: AnyObject {
     func isRunning(bundleID: String) -> Bool     // main
     func appName(pid: pid_t) -> String?          // main
     func bundleID(pid: pid_t) -> String?         // main
+    /// Whether the app is built on Apple's document framework (an `NSDocumentClass` in its
+    /// Info.plist's document types): Preview, TextEdit, Pages, Word. Reads a file; cache it.
+    func usesDocuments(pid: pid_t) -> Bool       // main
     /// The bundle ID of the app with this name: running, else installed. For the one-time seed only.
     func bundleID(appName: String) -> String?    // main
     func launchDate(pid: pid_t) -> Date?         // main

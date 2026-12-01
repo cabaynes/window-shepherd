@@ -19,6 +19,7 @@ final class FakeWindowSystem: WindowSystem {
             sys.locked { sys.unreadableButton.contains(id) ? nil : !sys.noFullScreenButton.contains(id) }
         }
         var isResizable: Bool { sys.locked { !sys.fixedSize.contains(id) } }
+        var document: String? { sys.locked { sys.documents[id] } }
         func setFrame(_ r: CGRect) throws {
             // As AXWindow does: an app with enhanced UI on has it switched off for the move, then on.
             if let pid = sys.locked({ sys.windowsByID[id]?.pid }), sys.enhancedUIOff(pid: pid) {
@@ -58,6 +59,8 @@ final class FakeWindowSystem: WindowSystem {
     var front: pid_t?
     var apps: [pid_t: String] = [:]
     var bundles: Set<String> = []
+    var documents: [UInt32: String] = [:]        // AXDocument per window
+    var documentApps: Set<pid_t> = []            // apps built on the document framework
     var bundleOf: [pid_t: String] = [:]
     var launched: [pid_t: Date] = [:]
     var nonStandard: Set<UInt32> = []            // subrole isn't standard (dialogs, palettes)
@@ -120,6 +123,7 @@ final class FakeWindowSystem: WindowSystem {
     func isRunning(bundleID: String) -> Bool { locked { bundles.contains(bundleID) } }
     func appName(pid: pid_t) -> String? { locked { apps[pid] } }
     func bundleID(pid: pid_t) -> String? { locked { bundleOf[pid] } }
+    func usesDocuments(pid: pid_t) -> Bool { locked { documentApps.contains(pid) } }
     func bundleID(appName: String) -> String? {
         locked { apps.first { $0.value == appName }.flatMap { bundleOf[$0.key] } ?? bundleByName[appName] }
     }
