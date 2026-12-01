@@ -6,6 +6,7 @@ import Foundation
 public indirect enum MenuNode: Equatable {
     case item(title: String, keys: String?, action: MenuAction, indent: Int = 0)
     case header(String)                          // bold, enabled, does nothing
+    case note(String)                            // a status line: regular weight, enabled, does nothing
     case reference(keys: String, what: String)   // a shortcut list row: keys first, full-strength text
     case submenu(title: String, keys: String?, children: [MenuNode])
     case toggle(title: String, on: Bool, action: MenuAction)
@@ -20,7 +21,7 @@ public enum MenuAction: Equatable {
     case retry(at: Date?)
     /// Puts the current screens' frozen copy back.
     case revert
-    case customize, noop, launchAtLogin, about, checkForUpdates, quit, grantAccess
+    case customize, noop, launchAtLogin, about, checkForUpdates, openLog, quit, grantAccess
 }
 
 public struct MenuInputs {
@@ -141,7 +142,9 @@ public enum MenuModel {
         menu.append(.toggle(title: "Launch at Login", on: i.launchAtLogin, action: .launchAtLogin))
         menu.append(.item(title: "About Window Shepherd", keys: nil, action: .about))
         menu.append(.item(title: "Check for Updates…", keys: nil, action: .checkForUpdates))
+        menu.append(.item(title: "Open Log…", keys: nil, action: .openLog))
         menu.append(.separator)
+        menu.append(.note("Accessibility access: \(i.needsAccess ? "off" : "on")"))
         menu.append(.item(title: "Quit Window Shepherd", keys: nil, action: .quit))
         return menu
     }

@@ -56,7 +56,7 @@ final class MenuModelTests: XCTestCase {
     func titles(_ nodes: [MenuNode]) -> [String] {
         nodes.map {
             switch $0 {
-            case .item(let t, _, _, _), .submenu(let t, _, _), .toggle(let t, _, _): return t
+            case .item(let t, _, _, _), .submenu(let t, _, _), .toggle(let t, _, _), .note(let t): return t
             case .header(let t): return "#" + t
             case .reference(let k, let w): return k + " | " + w
             case .separator: return "-"
@@ -89,8 +89,17 @@ final class MenuModelTests: XCTestCase {
 
     func testBottomOfMenu() {
         let t = titles(MenuModel.build(inputs()))
-        XCTAssertEqual(Array(t.suffix(9)), ["-", "Customize shortcuts…", "Keyboard shortcuts", "-",
-            "Launch at Login", "About Window Shepherd", "Check for Updates…", "-", "Quit Window Shepherd"])
+        XCTAssertEqual(Array(t.suffix(11)), ["-", "Customize shortcuts…", "Keyboard shortcuts", "-",
+            "Launch at Login", "About Window Shepherd", "Check for Updates…", "Open Log…", "-",
+            "Accessibility access: on", "Quit Window Shepherd"])
+    }
+
+    func testAccessibilityNoteFollowsAccess() {
+        var i = inputs()
+        i.needsAccess = true
+        let t = titles(MenuModel.build(i))
+        XCTAssertTrue(t.contains("Accessibility access: off"))
+        XCTAssertEqual(t.first, "Grant Accessibility permission…")
     }
 
     func testMoveToHidesCurrentScreenAndSingleScreen() {

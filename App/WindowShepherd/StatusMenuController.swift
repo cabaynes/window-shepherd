@@ -250,6 +250,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 mi.target = self
                 mi.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
                 menu.addItem(mi)
+            case let .note(title):
+                let mi = NSMenuItem(title: title, action: #selector(noop(_:)), keyEquivalent: "")
+                mi.target = self
+                menu.addItem(mi)
             case let .reference(keys, what):
                 let mi = NSMenuItem(title: keys + "  " + what, action: #selector(noop(_:)), keyEquivalent: "")
                 mi.target = self

@@ -252,6 +252,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .launchAtLogin: LaunchAtLogin.toggle()
         case .about: AboutPanel.show()
         case .checkForUpdates: updater.checkForUpdates()
+        case .openLog:
+            Log.flush()   // queued lines land before Finder shows the file
+            NSWorkspace.shared.activateFileViewerSelecting([Log.fileURL])
         case .grantAccess: showOnboarding()
         case .quit: NSApp.terminate(nil)
         case .noop: break
