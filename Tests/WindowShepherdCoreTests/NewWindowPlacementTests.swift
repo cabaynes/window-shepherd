@@ -675,6 +675,106 @@ final class NewWindowPlacementTests: XCTestCase {
         XCTAssertEqual(sys.frameOf(5), dell90)
     }
 
+    // MARK: document windows open where their app puts them (2026-11-30: one maximized Preview
+    // window sent every new Preview window to full screen, though Preview sizes each to its document)
+
+    static let preview = "com.apple.Preview"
+
+    /// Window `id`'s first two sightings and any job, then one more tick (what the snapshot records).
+    func settleAndTick(_ s: Shepherd, _ id: UInt32) async {
+        await settle(s, id)
+        s.tick()
+        await waitUntil { !s.isBusy }
+    }
+
+    func testPreviewDocumentIsLeftWhereItOpened() async {
+        let s = make()
+        seedFreeSpot(s, full, on: dell, bundle: Self.preview)
+        sys.documentApps = [50]
+        sys.documents[5] = "file:///Users/x/a.pdf"
+        addApp(50, "Preview", windows: [(5, rect(100))], bundle: Self.preview)
+        await settleAndTick(s, 5)
+        XCTAssertEqual(sys.frameOf(5), rect(100))
+        XCTAssertEqual(sys.setCount(5), 0)
+        XCTAssertTrue(s.isDocumentWindow("5"))
+        XCTAssertTrue(log().contains("Preview window 5 is a document: left where Preview put it"), log())
+    }
+
+    /// Safari is built on the document framework too, but its browser windows show no file.
+    func testSafariWindowWithoutDocumentIsPlaced() async {
+        let s = make()
+        seedFreeSpot(s, ninety, on: dell)
+        sys.documentApps = [10]
+        addApp(10, "Safari", windows: [(5, rect(100))], ago: 1)
+        await settle(s, 5)
+        XCTAssertEqual(sys.frameOf(5), dell90)
+        XCTAssertFalse(s.isDocumentWindow("5"))
+    }
+
+    /// VS Code windows show a file, but VS Code isn't a document-framework app.
+    func testFileWindowOfNonDocumentAppIsPlaced() async {
+        let s = make()
+        seedFreeSpot(s, ninety, on: dell, app: "Code")
+        sys.documents[5] = "file:///Users/x/notes.md"
+        addApp(30, "Code", windows: [(5, rect(100))], ago: 1)
+        await settle(s, 5)
+        XCTAssertEqual(sys.frameOf(5), dell90)
+    }
+
+    /// A new blank document has no file yet, so nothing of its own to respect.
+    func testUntitledDocumentIsPlaced() async {
+        let s = make()
+        seedFreeSpot(s, ninety, on: dell, app: "TextEdit")
+        sys.documentApps = [60]
+        addApp(60, "TextEdit", windows: [(5, rect(100))], ago: 1)
+        await settle(s, 5)
+        XCTAssertEqual(sys.frameOf(5), dell90)
+    }
+
+    /// VLC isn't built on the document framework; it's on the built-in list instead.
+    func testListedAppWindowIsLeftAlone() async {
+        let s = make()
+        seedFreeSpot(s, ninety, on: dell, bundle: "org.videolan.vlc")
+        addApp(70, "VLC", windows: [(5, rect(100))], bundle: "org.videolan.vlc")
+        await settleAndTick(s, 5)
+        XCTAssertEqual(sys.frameOf(5), rect(100))
+        XCTAssertEqual(sys.setCount(5), 0)
+    }
+
+    /// A web address (Chrome's windows carry one) isn't a document.
+    func testWebAddressIsNotADocument() async {
+        let s = make()
+        seedFreeSpot(s, ninety, on: dell)
+        sys.documentApps = [10]
+        sys.documents[5] = "https://example.com/"
+        addApp(10, "Safari", windows: [(5, rect(100))], ago: 1)
+        await settle(s, 5)
+        XCTAssertEqual(sys.frameOf(5), dell90)
+    }
+
+    /// Only placement changes: a document window left where it opened is still put back after
+    /// an unplug and replug. (A free Preview spot on the laptop: placing it would have sent it there.)
+    func testDocumentWindowIsRestoredAfterReplug() async {
+        let s = make()
+        seedFreeSpot(s, full, on: lap, bundle: Self.preview)
+        sys.documentApps = [50]
+        sys.documents[5] = "file:///Users/x/a.pdf"
+        addApp(50, "Preview", windows: [(5, rect(1100))], bundle: Self.preview)
+        await settleAndTick(s, 5)
+        sys.allScreens = [lap]
+        sys.locked {
+            let i = sys.windows.firstIndex { $0.id == 5 }!
+            let w = sys.windows[i]
+            sys.windows[i] = CGWindow(id: w.id, pid: w.pid, app: w.app, title: w.title, frame: rect(50))
+        }
+        s.screensChanged()
+        await waitUntil { !s.isBusy }
+        sys.allScreens = [lap, dell]
+        s.tick()
+        await waitUntil { !s.isBusy && self.sys.frameOf(5)?.minX ?? 0 > 1000 }
+        XCTAssertEqual(sys.frameOf(5)?.minX ?? 0, 1100, accuracy: 0.5)
+    }
+
     func testUnitLabel() {
         XCTAssertEqual(Shepherd.unitLabel(ninety), "90% centered")
         XCTAssertEqual(Shepherd.unitLabel(full), "Full screen")

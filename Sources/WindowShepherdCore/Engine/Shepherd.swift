@@ -56,6 +56,10 @@ public final class Shepherd {
     var kindMisses: [String: Int] = [:]
     /// How often each window was missing from its app's own (fully read) window list.
     var kindAbsences: [String: Int] = [:]
+    /// Main windows that show a document (Preview, Pages…): a new one is left where its app put it.
+    var documentWindows = Set<String>()
+    /// Bundle ID → built on Apple's document framework (read once per app from its Info.plist).
+    var documentFramework: [String: Bool] = [:]
     /// When the Mac last woke (a guessing period follows).
     var wokeAt: Double?
     /// App spots changed since the last save (saved at most once per tick).

@@ -14,6 +14,22 @@ extension Shepherd {
     /// count as pop-ups too.
     static let mainWindowTitleMarks: [String: String] = ["com.google.Chrome": "Google Chrome"]
 
+    /// Document apps that aren't built on Apple's document framework, so the file test misses
+    /// them: every new main window of theirs is a document (left where the app put it).
+    static let documentApps: Set<String> = ["org.videolan.vlc", "com.colliderli.iina", "com.adobe.Photoshop"]
+
+    /// How a new main window of this app is told to be a document.
+    enum DocumentTest { case never, showsFile, always }
+
+    /// `always` for the built-in list; `showsFile` for document-framework apps (Preview, Pages,
+    /// Word; Safari too, whose browser windows show no file); otherwise `never`. Read once per app.
+    func documentTest(pid: pid_t, bundle: String?) -> DocumentTest {
+        guard let bundle else { return .never }
+        if Self.documentApps.contains(bundle) { return .always }
+        if documentFramework[bundle] == nil { documentFramework[bundle] = system.usesDocuments(pid: pid) }
+        return documentFramework[bundle] == true ? .showsFile : .never
+    }
+
     /// A standard window's kind from its title, for apps in `mainWindowTitleMarks`.
     /// nil = no title yet (a new window): ask again.
     static func kindFromTitle(_ title: String?, mark: String) -> Bool? {
@@ -23,6 +39,9 @@ extension Shepherd {
 
     /// Is this a main window? nil = not learned yet.
     public func isMainWindow(_ id: String) -> Bool? { kinds[id] }
+
+    /// Is this a main window showing a document (left where its app opened it)?
+    public func isDocumentWindow(_ id: String) -> Bool { documentWindows.contains(id) }
 
     /// Ask for the kind of every visible window we don't know yet.
     func requestKinds(_ windows: [CGWindow]) {
@@ -37,11 +56,13 @@ extension Shepherd {
             let bundle = system.bundleID(pid: pid)
             let checkButton = bundle.map(Self.panelsWithoutFullScreenButton.contains) == true
             let titleMark = bundle.flatMap { Self.mainWindowTitleMarks[$0] }
+            let docTest = documentTest(pid: pid, bundle: bundle)
             Task { @MainActor [weak self] in
-                let answers: (kinds: [UInt32: Bool?], complete: Bool)? = await worker.run {
+                let answers: (kinds: [UInt32: Bool?], docs: Set<UInt32>, complete: Bool)? = await worker.run {
                     // A failed or timed-out list says nothing about the windows: record nothing.
                     guard let list = try? system.appWindows(pid: pid) else { return nil }
                     var out: [UInt32: Bool?] = [:]
+                    var docs = Set<UInt32>()
                     var complete = true   // every listed window's id was read
                     for h in list {
                         guard let id = h.windowID else { complete = false; continue }
@@ -52,8 +73,16 @@ extension Shepherd {
                         } else {
                             out[id] = standard == true && checkButton ? h.hasFullScreenButton : standard
                         }
+                        // A main window showing a document: asked only of document apps' windows.
+                        if out[id] == true {
+                            switch docTest {
+                            case .never: break
+                            case .always: docs.insert(id)
+                            case .showsFile: if h.document?.hasPrefix("file://") == true { docs.insert(id) }
+                            }
+                        }
                     }
-                    return (out, complete)
+                    return (out, docs, complete)
                 }
                 guard let self else { return }
                 self.kindsInFlight.remove(pid)
@@ -62,6 +91,7 @@ extension Shepherd {
                     let key = String(id)
                     if let known = answers.kinds[id], let isStandard = known {
                         self.kinds[key] = isStandard
+                        if answers.docs.contains(id) { self.documentWindows.insert(key) }
                     } else if answers.kinds[id] == nil && answers.complete {
                         // Not in the app's own list: a sheet, or a new window the list hasn't caught up with.
                         let absent = (self.kindAbsences[key] ?? 0) + 1
@@ -85,6 +115,7 @@ extension Shepherd {
         kinds = kinds.filter { existing.contains($0.key) }
         kindMisses = kindMisses.filter { existing.contains($0.key) }
         kindAbsences = kindAbsences.filter { existing.contains($0.key) }
+        documentWindows = documentWindows.filter { existing.contains($0) }
         axTitles = axTitles.filter { ids.contains($0.key) }
     }
 }

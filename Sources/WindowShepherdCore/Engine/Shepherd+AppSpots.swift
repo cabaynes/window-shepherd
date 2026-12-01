@@ -169,7 +169,11 @@ extension Shepherd {
                 if waits > Self.newKindWaitLimit { leaveFirstSeen(id) } else { newKindWaits[id] = waits }
                 continue
             case true?:
-                break
+                if isDocumentWindow(id) {   // Preview, Pages, VLC…: the app sized it to its document
+                    Log.info("\(w.app) window \(id) is a document: left where \(w.app) put it")
+                    leaveFirstSeen(id)
+                    continue
+                }
             }
             if runner.current != nil {
                 let since = newReadyAt[id] ?? t
