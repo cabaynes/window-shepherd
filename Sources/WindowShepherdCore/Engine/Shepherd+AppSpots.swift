@@ -168,6 +168,10 @@ extension Shepherd {
                 let waits = (newKindWaits[id] ?? 0) + 1
                 if waits > Self.newKindWaitLimit { leaveFirstSeen(id) } else { newKindWaits[id] = waits }
                 continue
+            case true? where documentUnconfirmed.contains(id):   // a document app's window, file not seen yet
+                let waits = (newKindWaits[id] ?? 0) + 1
+                if waits > Self.newKindWaitLimit { leaveFirstSeen(id) } else { newKindWaits[id] = waits }
+                continue
             case true?:
                 if isDocumentWindow(id) {   // Preview, Pages, VLC…: the app sized it to its document
                     Log.info("\(w.app) window \(id) is a document: left where \(w.app) put it")

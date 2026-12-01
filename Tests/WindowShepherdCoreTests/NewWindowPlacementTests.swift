@@ -706,7 +706,7 @@ final class NewWindowPlacementTests: XCTestCase {
         seedFreeSpot(s, ninety, on: dell)
         sys.documentApps = [10]
         addApp(10, "Safari", windows: [(5, rect(100))], ago: 1)
-        await settle(s, 5)
+        await ticks(s, 3)   // a document app with no file seen: looked at once more first
         XCTAssertEqual(sys.frameOf(5), dell90)
         XCTAssertFalse(s.isDocumentWindow("5"))
     }
@@ -727,7 +727,7 @@ final class NewWindowPlacementTests: XCTestCase {
         seedFreeSpot(s, ninety, on: dell, app: "TextEdit")
         sys.documentApps = [60]
         addApp(60, "TextEdit", windows: [(5, rect(100))], ago: 1)
-        await settle(s, 5)
+        await ticks(s, 3)   // a document app with no file seen: looked at once more first
         XCTAssertEqual(sys.frameOf(5), dell90)
     }
 
@@ -753,6 +753,71 @@ final class NewWindowPlacementTests: XCTestCase {
         XCTAssertFalse(s.isDocumentWindow("5"))
     }
 
+    // MARK: code review, 2026-12-01
+
+    /// Ticks until no kind request is in flight, `n` times, then any job finishes.
+    func ticks(_ s: Shepherd, _ n: Int) async {
+        for _ in 0..<n {
+            s.tick()
+            await waitUntil { s.kindsInFlight.isEmpty }
+        }
+        await waitUntil { !s.isBusy }
+    }
+
+    /// The app attached the file after the first look: the second look sees it, before placing.
+    func testDocumentAttachedLateIsStillLeftAlone() async {
+        let s = make()
+        seedFreeSpot(s, full, on: dell, bundle: Self.preview)
+        sys.documentApps = [50]
+        addApp(50, "Preview", windows: [(5, rect(100))], bundle: Self.preview)
+        s.tick()
+        await waitUntil { s.isMainWindow("5") != nil && s.kindsInFlight.isEmpty }
+        sys.locked { sys.documents[5] = "file:///Users/x/big.pages" }
+        await ticks(s, 4)
+        XCTAssertTrue(s.isDocumentWindow("5"))
+        XCTAssertEqual(sys.frameOf(5), rect(100))
+        XCTAssertEqual(sys.setCount(5), 0)
+    }
+
+    /// Safari is built on the document framework, but a window showing a local file is still a
+    /// browser window: placed (Safari is never a document app).
+    func testSafariShowingALocalFileIsPlaced() async {
+        let s = make()
+        seedFreeSpot(s, ninety, on: dell, bundle: "com.apple.Safari")
+        sys.documentApps = [10]
+        sys.documents[5] = "file:///Users/x/site/index.html"
+        addApp(10, "Safari", windows: [(5, rect(100))], ago: 1, bundle: "com.apple.Safari")
+        await ticks(s, 3)
+        XCTAssertFalse(s.isDocumentWindow("5"))
+        XCTAssertEqual(sys.frameOf(5), dell90)
+    }
+
+    /// VLC (or Photoshop opening a huge file) too busy to answer: it counts as a main window
+    /// after the misses, and as a document, since every window of a listed app is one.
+    func testListedAppTooBusyToAnswerIsLeftAlone() async {
+        let s = make()
+        seedFreeSpot(s, ninety, on: dell, bundle: "org.videolan.vlc")
+        sys.unreadableKind = [5]
+        addApp(70, "VLC", windows: [(5, rect(100))], bundle: "org.videolan.vlc")
+        await ticks(s, 6)
+        XCTAssertEqual(s.isMainWindow("5"), true)
+        XCTAssertTrue(s.isDocumentWindow("5"))
+        XCTAssertEqual(sys.frameOf(5), rect(100))
+    }
+
+    /// An Info.plist that can't be read is tried a few times, not for every window forever.
+    func testUnreadablePlistIsReadAtMostThreeTimes() async {
+        let s = make()
+        sys.documentApps = [50]
+        sys.unreadablePlist = [50]
+        addApp(50, "Preview", windows: [], bundle: Self.preview)
+        for id: UInt32 in 5...10 {
+            sys.locked { sys.windows.append(CGWindow(id: id, pid: 50, app: "Preview", title: "", frame: rect(CGFloat(id) * 10))) }
+            await ticks(s, 1)
+        }
+        XCTAssertLessThanOrEqual(sys.usesDocumentsCalls, 3)
+    }
+
     /// A web address (Chrome's windows carry one) isn't a document.
     func testWebAddressIsNotADocument() async {
         let s = make()
@@ -760,7 +825,7 @@ final class NewWindowPlacementTests: XCTestCase {
         sys.documentApps = [10]
         sys.documents[5] = "https://example.com/"
         addApp(10, "Safari", windows: [(5, rect(100))], ago: 1)
-        await settle(s, 5)
+        await ticks(s, 3)   // a document app with no file seen: looked at once more first
         XCTAssertEqual(sys.frameOf(5), dell90)
     }
 

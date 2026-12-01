@@ -63,6 +63,7 @@ final class FakeWindowSystem: WindowSystem {
     var documentApps: Set<pid_t> = []            // apps built on the document framework
     var unreadablePlist: Set<pid_t> = []         // usesDocuments can't tell (nil)
     var usesDocumentsOnMain = 0                  // reads made on the main thread (must stay 0)
+    var usesDocumentsCalls = 0                   // Info.plist reads, all apps
     var bundleOf: [pid_t: String] = [:]
     var launched: [pid_t: Date] = [:]
     var nonStandard: Set<UInt32> = []            // subrole isn't standard (dialogs, palettes)
@@ -128,6 +129,7 @@ final class FakeWindowSystem: WindowSystem {
     func usesDocuments(pid: pid_t) -> Bool? {
         locked {
             if Thread.isMainThread { usesDocumentsOnMain += 1 }
+            usesDocumentsCalls += 1
             return unreadablePlist.contains(pid) ? nil : documentApps.contains(pid)
         }
     }

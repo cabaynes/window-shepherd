@@ -30,7 +30,17 @@ Photoshop and the like) opens a new window, it stays exactly where and how the a
   docked setup, so it would otherwise go to its app's spot (Preview's was full screen) or the
   undocked default. A document window remembered in the docked setup is still put back.
 - **Xcode keeps placement.** It's built on the document framework but is an editor, like VS Code
-  (`Shepherd.editorApps`).
+  (`Shepherd.notDocumentApps`).
+
+## Changed by the code review (2026-12-01)
+
+- **Safari is never a document app** (`notDocumentApps`, with Xcode): a Safari window showing a
+  local file is still a browser window and keeps its placement.
+- **A second look before placing.** A document app's main window with no file at the first look
+  is looked at once more (one tick, 2 s) before it's placed, in case the app attached the file
+  late. An untitled document is placed 2 s later than before.
+- **Too busy to answer:** a document app's window whose kind couldn't be read is left alone.
+- **An unreadable Info.plist** is retried at most three times, then counts as "no".
 
 ## Anti-goals
 

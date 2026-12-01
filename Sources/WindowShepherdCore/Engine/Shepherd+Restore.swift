@@ -149,7 +149,8 @@ extension Shepherd {
         for w in windows {
             let id = String(w.id)
             // An unknown kind waits for a later pass; a window that holds a spot is in it, or being placed.
-            // A document with no entry here (opened while undocked) stays where it is (Charles, 2026-11-30).
+            // A document window with no entry for this setup (one opened while undocked, say) stays
+            // where it is: no app spot, no undocked default (Charles, 2026-11-30).
             guard layout[id] == nil, !book.restoredIds.contains(id), isMainWindow(id) == true, !isDocumentWindow(id),
                   !spots.holds(key: key, window: id), plan?[w.pid]?[w.id] == nil,
                   let bundle = system.bundleID(pid: w.pid), byApp[bundle]?.isEmpty == false else { continue }

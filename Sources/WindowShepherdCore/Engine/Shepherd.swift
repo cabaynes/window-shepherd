@@ -60,6 +60,11 @@ public final class Shepherd {
     var documentWindows = Set<String>()
     /// Bundle ID → built on Apple's document framework (read once per app from its Info.plist).
     var documentFramework: [String: Bool] = [:]
+    /// Bundle ID → Info.plist reads that failed; at `kindMissLimit` it counts as "no".
+    var documentFrameworkMisses: [String: Int] = [:]
+    /// Main windows of document apps that showed no file at the first look: looked at once
+    /// more before they're placed (an app can attach the file a moment late).
+    var documentUnconfirmed = Set<String>()
     /// When the Mac last woke (a guessing period follows).
     var wokeAt: Double?
     /// App spots changed since the last save (saved at most once per tick).

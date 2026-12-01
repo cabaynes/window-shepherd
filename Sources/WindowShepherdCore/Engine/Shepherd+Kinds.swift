@@ -18,19 +18,20 @@ extension Shepherd {
     /// them: every new main window of theirs is a document (left where the app put it).
     static let documentApps: Set<String> = ["org.videolan.vlc", "com.colliderli.iina", "com.adobe.Photoshop"]
 
-    /// Editors built on the document framework whose new windows still go to their usual spot,
-    /// like VS Code's (Charles, 2026-11-30).
-    static let editorApps: Set<String> = ["com.apple.dt.Xcode"]
+    /// Apps built on the document framework whose new windows still go to their usual spot:
+    /// Xcode, an editor like VS Code (Charles, 2026-11-30), and Safari, whose windows can show a
+    /// local file but are browser windows (code review, 2026-12-01).
+    static let notDocumentApps: Set<String> = ["com.apple.dt.Xcode", "com.apple.Safari", "com.apple.SafariTechnologyPreview"]
 
     /// How a new main window of this app is told to be a document.
     enum DocumentTest { case never, showsFile, always }
 
     /// `always` for the built-in list; `showsFile` for document-framework apps (Preview, Pages,
-    /// Word; Safari too, whose browser windows show no file); otherwise `never`.
+    /// Word); otherwise `never`.
     /// nil = the app's Info.plist hasn't been read yet: the kind worker reads it (file access
     /// stays off the main thread) and `documentFramework` keeps the answer.
     func knownDocumentTest(bundle: String?) -> DocumentTest? {
-        guard let bundle, !Self.editorApps.contains(bundle) else { return .never }
+        guard let bundle, !Self.notDocumentApps.contains(bundle) else { return .never }
         if Self.documentApps.contains(bundle) { return .always }
         return documentFramework[bundle].map { $0 ? .showsFile : .never }
     }
@@ -48,10 +49,12 @@ extension Shepherd {
     /// Is this a main window showing a document (left where its app opened it)?
     public func isDocumentWindow(_ id: String) -> Bool { documentWindows.contains(id) }
 
-    /// Ask for the kind of every visible window we don't know yet.
+    /// Ask for the kind of every visible window we don't know yet (and look again at a document
+    /// app's window that showed no file yet).
     func requestKinds(_ windows: [CGWindow]) {
         var wanted: [pid_t: [UInt32]] = [:]
-        for w in windows where kinds[String(w.id)] == nil && !kindsInFlight.contains(w.pid) {
+        for w in windows where (kinds[String(w.id)] == nil || documentUnconfirmed.contains(String(w.id)))
+            && !kindsInFlight.contains(w.pid) {
             wanted[w.pid, default: []].append(w.id)
         }
         for (pid, ids) in wanted {
@@ -63,13 +66,14 @@ extension Shepherd {
             let titleMark = bundle.flatMap { Self.mainWindowTitleMarks[$0] }
             let knownTest = knownDocumentTest(bundle: bundle)
             Task { @MainActor [weak self] in
-                let answers: (kinds: [UInt32: Bool?], docs: Set<UInt32>, framework: Bool?, complete: Bool)? = await worker.run {
+                let answers: (kinds: [UInt32: Bool?], docs: Set<UInt32>, noFile: Set<UInt32>, framework: Bool?, complete: Bool)? = await worker.run {
                     // A failed or timed-out list says nothing about the windows: record nothing.
                     guard let list = try? system.appWindows(pid: pid) else { return nil }
                     let framework = knownTest == nil ? system.usesDocuments(pid: pid) : nil
                     let docTest = knownTest ?? (framework == true ? .showsFile : .never)
                     var out: [UInt32: Bool?] = [:]
                     var docs = Set<UInt32>()
+                    var noFile = Set<UInt32>()   // a document app's main window with no file (yet)
                     var complete = true   // every listed window's id was read
                     for h in list {
                         guard let id = h.windowID else { complete = false; continue }
@@ -85,21 +89,38 @@ extension Shepherd {
                             switch docTest {
                             case .never: break
                             case .always: docs.insert(id)
-                            case .showsFile: if h.document?.hasPrefix("file://") == true { docs.insert(id) }
+                            case .showsFile:
+                                if h.document?.hasPrefix("file://") == true { docs.insert(id) } else { noFile.insert(id) }
                             }
                         }
                     }
-                    return (out, docs, framework, complete)
+                    return (out, docs, noFile, framework, complete)
                 }
                 guard let self else { return }
                 self.kindsInFlight.remove(pid)
                 guard let answers else { return }
-                if let bundle, let framework = answers.framework { self.documentFramework[bundle] = framework }
+                if let bundle, knownTest == nil {
+                    if let framework = answers.framework {
+                        self.documentFramework[bundle] = framework
+                    } else {   // unreadable: tried again for the next window, a few times
+                        let misses = (self.documentFrameworkMisses[bundle] ?? 0) + 1
+                        self.documentFrameworkMisses[bundle] = misses
+                        if misses >= Self.kindMissLimit { self.documentFramework[bundle] = false }
+                    }
+                }
                 for id in ids {
                     let key = String(id)
                     if let known = answers.kinds[id], let isStandard = known {
+                        let firstLook = self.kinds[key] == nil
                         self.kinds[key] = isStandard
-                        if answers.docs.contains(id) { self.documentWindows.insert(key) }
+                        if answers.docs.contains(id) {
+                            self.documentWindows.insert(key)
+                            self.documentUnconfirmed.remove(key)
+                        } else if answers.noFile.contains(id) && firstLook {
+                            self.documentUnconfirmed.insert(key)   // looked at once more before placing
+                        } else {
+                            self.documentUnconfirmed.remove(key)   // still no file: an untitled document
+                        }
                     } else if answers.kinds[id] == nil && answers.complete {
                         // Not in the app's own list: a sheet, or a new window the list hasn't caught up with.
                         let absent = (self.kindAbsences[key] ?? 0) + 1
@@ -109,7 +130,14 @@ extension Shepherd {
                         // Unreadable: ask again on a later tick, then count it as a main window.
                         let misses = (self.kindMisses[key] ?? 0) + 1
                         self.kindMisses[key] = misses
-                        if misses >= Self.kindMissLimit { self.kinds[key] = true }
+                        if misses >= Self.kindMissLimit {
+                            self.kinds[key] = true
+                            // An app too busy to answer is likely opening a big file: a document
+                            // app's window is left where the app puts it.
+                            if let test = self.knownDocumentTest(bundle: bundle), test != .never {
+                                self.documentWindows.insert(key)
+                            }
+                        }
                     }
                 }
             }
@@ -124,6 +152,7 @@ extension Shepherd {
         kindMisses = kindMisses.filter { existing.contains($0.key) }
         kindAbsences = kindAbsences.filter { existing.contains($0.key) }
         documentWindows = documentWindows.filter { existing.contains($0) }
+        documentUnconfirmed = documentUnconfirmed.filter { existing.contains($0) }
         axTitles = axTitles.filter { ids.contains($0.key) }
     }
 }
