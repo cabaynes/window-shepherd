@@ -45,7 +45,7 @@ extension Shepherd {
             changedAtDate = Date()
             if !Set(screens.map(\.uuid)).isSubset(of: before) {   // a screen was added
                 let home = book.layouts[key] ?? [:], frozen = book.frozen[key]?.layout ?? [:]
-                let shown = system.visibleWindows()
+                let shown = engineWindows()
                 book.homeless = Set(shown.map { String($0.id) }.filter { home[$0] == nil && frozen[$0] == nil })
                 for w in shown where book.homeless.contains(String(w.id)) {
                     homelessAt[String(w.id)] = Geometry.whereIs(w.frame, in: screens)
@@ -77,13 +77,13 @@ extension Shepherd {
         guard book.settled && runner.current == nil else {
             snapshotTimes = []   // a gap in the snapshots: a move seen after it can't be timed against the mouse
             if book.settled {    // new windows are still sighted while a job runs; placing them waits for it
-                let visible = system.visibleWindows()
+                let visible = engineWindows()
                 requestKinds(visible)
                 placeNewWindows(visible: visible, screens: screens, key: key)
             }
             return
         }
-        let shown = system.visibleWindows()
+        let shown = engineWindows()
         defer { lastTickWindows = shown }
         if !book.offscreen.isEmpty {
             if nowSeconds - book.changedAt > restoreTiming.offscreenFor {
@@ -99,7 +99,7 @@ extension Shepherd {
             restore()
             return
         }
-        let visible = system.visibleWindows()
+        let visible = engineWindows()
         book.visibleAtLastTick = Set(visible.map { String($0.id) })
         // The full window list (every Space, minimized) is a costly read: at most once a tick.
         var allIDs: Set<UInt32>?
@@ -237,6 +237,7 @@ extension Shepherd {
     /// arrangement); later passes and the Retry row don't inherit it, but a Revert that has to
     /// wait for another job (or is interrupted by your move) keeps it until it runs (`revertPending`).
     func restore(patience: TimeInterval? = nil, recordsSpots: Bool = false) {
+        guard !paused else { return }
         let screens = system.screens()
         let key = Screens.setupKey(screens)
         guard book.layouts[key] != nil || !book.homeless.isEmpty || spots.spots[key]?.isEmpty == false else {
@@ -256,8 +257,9 @@ extension Shepherd {
         forgetKinds(existing: existing)
         forgetSpots(existing: existing)
         forgetNewWindows(existing: existing)
-        let visibleNow = system.visibleWindows()
+        let visibleNow = engineWindows()
         var plan = book.restorePlan(key: key, windows: visibleNow, screens: screens, running: running)
+        plan = plan?.filter { !isLeftAlone($0.key) }   // remembered before it joined the leave-alone list
         Log.info("restore plan: \(book.planCounts.summary)")
         // Precedence: its own entry, then a free spot for its app, then the undocked default.
         // Revert replays the frozen copy only.
@@ -333,7 +335,7 @@ extension Shepherd {
             } else if recordsSpots {
                 self.revertPending = nil            // the Revert ran
             }
-            let visible = self.system.visibleWindows()
+            let visible = self.engineWindows()
             self.book.restoreFinished(plan: plan, visible: Set(visible.map { String($0.id) }))
             if self.pendingPasses == 0 && problem != .interrupted && self.book.unresolvedVisible(visible) > 0 {
                 self.setFlashing(true)              // done trying, and some didn't make it

@@ -20,7 +20,15 @@ extension Shepherd {
     }
 
     /// The menu opened: you've seen it, stop flashing (nothing is resolved).
-    public func menuOpened() { setFlashing(false) }
+    /// Also fill in the front window's title for "This window" when the window
+    /// list didn't have one (it needs Screen Recording; AX only needs Accessibility).
+    public func menuOpened() {
+        setFlashing(false)
+        let ctx = menuContext()
+        if let pid = ctx.front?.pid, let win = ctx.frontWin, ctx.frontTitle == nil {
+            fetchAXTitles([pid: [win]])
+        }
+    }
 
     /// The Revert row for the screens connected now, or nil: no screen change
     /// into them yet, or nothing frozen for them. Cheap (fast window list).
@@ -29,7 +37,7 @@ extension Shepherd {
         let key = Screens.setupKey(screens)
         guard lastChange?.key == key, let copy = book.frozen[key] else { return nil }
         var notWhere = 0
-        for w in system.visibleWindows() {
+        for w in engineWindows() {
             guard let e = copy.layout[String(w.id)] else { continue }
             if !Geometry.sameSpot(Geometry.whereIs(w.frame, in: screens), e.spot) { notWhere += 1 }
         }
@@ -39,6 +47,7 @@ extension Shepherd {
     /// Put every window in the frozen copy back where it was, replacing any
     /// restore still running (quietly), with the full patience.
     public func revert() {
+        guard !paused else { alert("Window Shepherd is paused"); return }
         let key = Screens.setupKey(system.screens())
         guard let copy = book.frozen[key] else { return }
         cancelRestores()

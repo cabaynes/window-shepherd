@@ -21,6 +21,10 @@ public enum MenuAction: Equatable {
     case retry(at: Date?)
     /// Puts the current screens' frozen copy back.
     case revert
+    /// Stop everything until resumed (hotkeys off, no restores, menu moves refused).
+    case pause
+    /// Wipe every remembered position: layouts, frozen copies, app spots.
+    case forgetAll
     case customize, noop, launchAtLogin, about, checkForUpdates, openLog, quit, grantAccess
 }
 
@@ -37,6 +41,8 @@ public struct MenuInputs {
     public var rectangleShared = 0
     /// The Revert row, when the current screens have a frozen copy.
     public var revert: RevertInfo?
+    /// The user's Pause toggle (not "Accessibility is missing", which also pauses the engine).
+    public var paused = false
 
     public init(ctx: MenuContext, screens: [ScreenInfo], bindings: [ShortcutBinding], config: ShortcutConfig,
                 retry: (count: Int, titles: [String])?, launchAtLogin: Bool, needsAccess: Bool = false, retryAt: Date? = nil) {
@@ -140,10 +146,13 @@ public enum MenuModel {
         menu.append(.submenu(title: "Keyboard shortcuts", keys: nil, children: shortcutReference(i.config, i.bindings)))
         menu.append(.separator)
         menu.append(.toggle(title: "Launch at Login", on: i.launchAtLogin, action: .launchAtLogin))
+        menu.append(.toggle(title: "Pause Window Shepherd", on: i.paused, action: .pause))
         menu.append(.item(title: "About Window Shepherd", keys: nil, action: .about))
         menu.append(.item(title: "Check for Updates…", keys: nil, action: .checkForUpdates))
         menu.append(.item(title: "Open Log…", keys: nil, action: .openLog))
+        menu.append(.item(title: "Forget all remembered positions…", keys: nil, action: .forgetAll))
         menu.append(.separator)
+        if !i.screens.isEmpty { menu.append(.note("Screens: \(Screens.setupLabel(i.screens))")) }
         menu.append(.note("Accessibility access: \(i.needsAccess ? "off" : "on")"))
         menu.append(.item(title: "Quit Window Shepherd", keys: nil, action: .quit))
         return menu
@@ -154,7 +163,7 @@ public enum MenuModel {
         func k(_ n: Int) -> String? { n < keys.count ? keys[n] : nil }
         var items: [MenuNode] = []
         if let f = ctx.front {
-            items.append(.item(title: "This window (\(f.name))", keys: k(0),
+            items.append(.item(title: "This window (\(retryTitle(app: f.name, title: ctx.frontTitle)))", keys: k(0),
                                action: act(Selection(pid: f.pid, winId: ctx.frontWin, preferWindowID: true))))
             items.append(.item(title: "All \(f.name) windows (\(f.count))", keys: k(1), action: act(Selection(pid: f.pid))))
             items.append(.separator)

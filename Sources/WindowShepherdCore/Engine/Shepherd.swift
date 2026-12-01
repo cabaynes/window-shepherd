@@ -27,6 +27,8 @@ public struct MenuContext: Equatable {
     public var front: App?
     public var frontWin: UInt32?
     public var frontFrame: CGRect?
+    /// The front window's title (window list's, else Accessibility's), for "This window".
+    public var frontTitle: String?
     public var total = 0
     public var others: [App] = []   // A–Z
 }
@@ -110,6 +112,30 @@ public final class Shepherd {
     /// Titles of windows in the Retry row, read through Accessibility (the window list has
     /// none without Screen Recording). Filled in the background when an offer is made.
     var axTitles: [UInt32: String] = [:]
+
+    /// AX titles for windows that lack one, read off the main thread (an app that
+    /// doesn't answer costs only its own timeout there); `axTitles` merges the result.
+    func fetchAXTitles(_ missed: [pid_t: Set<UInt32>]) {
+        let want = missed.mapValues { $0.filter { axTitles[$0] == nil } }.filter { !$0.value.isEmpty }
+        guard !want.isEmpty else { return }
+        let system = self.system
+        Task { @MainActor [weak self] in
+            let got: [UInt32: String] = await AXWorker.detached {
+                var out: [UInt32: String] = [:]
+                for (pid, ids) in want {
+                    guard let wins = try? system.appWindows(pid: pid) else { continue }
+                    for w in wins {
+                        if let id = w.windowID, ids.contains(id), let t = w.title, !t.isEmpty { out[id] = t }
+                    }
+                }
+                return out
+            }
+            self?.axTitles.merge(got) { _, new in new }
+        }
+    }
+
+    /// The Retry row's titles.
+    func fetchRetryTitles(_ missed: [pid_t: Set<UInt32>]) { fetchAXTitles(missed) }
     /// A restore left windows behind and you haven't opened the menu since.
     public internal(set) var flashing = false
     public var onFlashChanged: ((Bool) -> Void)?
@@ -140,8 +166,41 @@ public final class Shepherd {
     /// Where windows opened while a screen was unplugged go when it's back.
     public var undocked = UndockedWindows.defaults
 
-    /// True while Accessibility is missing: the tick does nothing.
-    public var paused = false
+    /// True while nothing should happen: the user's Pause, or Accessibility missing.
+    /// Pausing cancels scheduled restores; a job already running finishes.
+    public var paused = false {
+        didSet {
+            guard paused != oldValue else { return }
+            if paused {
+                cancelRestores()
+                resumeRestore = false
+                revertPending = nil
+            }
+            Log.info(paused ? "paused" : "resumed")
+        }
+    }
+
+    /// Bundle IDs Window Shepherd never touches (no moves, restores, spots or
+    /// menu rows), from the user's leave-alone list. Empty = everyone.
+    public var leaveAlone = Set<String>()
+
+    /// The on-screen windows Window Shepherd acts on: `visibleWindows` minus
+    /// leave-alone apps. Everything the engine sees goes through this.
+    func engineWindows() -> [CGWindow] {
+        guard !leaveAlone.isEmpty else { return system.visibleWindows() }
+        var bundleOf: [pid_t: String] = [:]
+        return system.visibleWindows().filter { w in
+            if bundleOf[w.pid] == nil { bundleOf[w.pid] = system.bundleID(pid: w.pid) ?? "" }
+            let b = bundleOf[w.pid]!
+            return b.isEmpty || !leaveAlone.contains(b)
+        }
+    }
+
+    /// Whether the app is on the leave-alone list (one bundle lookup).
+    func isLeftAlone(_ pid: pid_t) -> Bool {
+        guard !leaveAlone.isEmpty, let b = system.bundleID(pid: pid), !b.isEmpty else { return false }
+        return leaveAlone.contains(b)
+    }
 
     public init(system: WindowSystem, store: LayoutStore, frozenStore: FrozenStore? = nil, spotStore: AppSpotStore? = nil, timing: MoveTiming = .standard,
                 restoreTiming: RestoreTiming = .standard, now: @escaping () -> Date = Date.init) {
@@ -176,7 +235,7 @@ public final class Shepherd {
     /// pid → visible window ids (only these get moved).
     func windowIdsByPid(_ onlyPid: pid_t?) -> [pid_t: Set<UInt32>] {
         var by: [pid_t: Set<UInt32>] = [:]
-        for w in system.visibleWindows() where onlyPid == nil || w.pid == onlyPid {
+        for w in engineWindows() where onlyPid == nil || w.pid == onlyPid {
             by[w.pid, default: []].insert(w.id)
         }
         return by
@@ -187,6 +246,8 @@ public final class Shepherd {
     /// once. Acting on a whole app brings that app to the front. `then` runs once it's done,
     /// unless a newer move interrupted it.
     public func apply(_ sel: Selection, placer: Placer, label: String, then: (@MainActor () -> Void)? = nil) {
+        guard !paused else { alert("Window Shepherd is paused"); return }
+        if let pid = sel.pid, isLeftAlone(pid) { return }   // leave-alone: not even a menu row
         let startSetup = book.lastSetup     // if the screens change mid-move, save nothing
         let screens = system.screens()
         let main = system.mainScreen()
@@ -237,7 +298,7 @@ public final class Shepherd {
             // own; repeated presses at one app collapse to the latest.
             // Not in the app's window list (the front "window" was a sheet)?
             // Use the app's focused window.
-            let cgFrame = system.visibleWindows().first { $0.id == winId }?.frame
+            let cgFrame = engineWindows().first { $0.id == winId }?.frame
             let system = self.system
             if winId != 0 { snapping.insert(winId, pid: pid) }
             let marks = snapping
@@ -291,7 +352,7 @@ public final class Shepherd {
             return
         }
 
-        let byPid = sel.byPid ?? windowIdsByPid(sel.pid)
+        let byPid = (sel.byPid ?? windowIdsByPid(sel.pid)).filter { !isLeftAlone($0.key) }
         let patientUntil = Date().addingTimeInterval(timing.movePatience)
         let steps: [JobStep] = byPid.keys.sorted().map { pid in
             appStep(pid: pid, wanted: Dictionary(uniqueKeysWithValues: byPid[pid]!.map { ($0, $0) }),
@@ -344,7 +405,7 @@ public final class Shepherd {
         guard !ids.isEmpty else { return }
         let screens = system.screens()
         let key = Screens.setupKey(screens)
-        let windows = system.visibleWindows()
+        let windows = engineWindows()
         book.recordNow(ids: ids, key: key, windows: windows, screens: screens, now: nowSeconds)
         store.save(book.layouts)
         guard key == book.lastSetup else { return }
@@ -354,9 +415,9 @@ public final class Shepherd {
     /// The front app (whole app) or its front window; nil if no app is in front,
     /// or the front app is Window Shepherd itself (its own windows aren't movable).
     func frontSel(wholeApp: Bool) -> Selection? {
-        guard let pid = system.frontmostPID(), pid != getpid() else { return nil }
+        guard let pid = system.frontmostPID(), pid != getpid(), !isLeftAlone(pid) else { return nil }
         if wholeApp { return Selection(pid: pid) }
-        let first = system.visibleWindows().first { $0.pid == pid }   // front to back: its front window
+        let first = engineWindows().first { $0.pid == pid }   // front to back: its front window
         return Selection(pid: pid, winId: first?.id ?? 0, quiet: true)  // 0 = not listed: use the focused window
     }
 
@@ -371,7 +432,7 @@ public final class Shepherd {
             label = a.rawValue + " on the next screen"
         } else if nextScreen {
             let screens = system.screens()
-            let frame = system.visibleWindows().first { $0.pid == sel.pid }?.frame
+            let frame = engineWindows().first { $0.pid == sel.pid }?.frame
             guard let here = frame.flatMap({ Geometry.screen(mostOf: $0, in: screens) }) ?? system.mainScreen() else { return }
             target = .fixed(uuid: Screens.next(after: here, in: screens).uuid)
             label = a.rawValue + " on the next screen"
@@ -394,7 +455,7 @@ public final class Shepherd {
         switch scope {
         case .all: apply(.everything, placer: placer, label: label)
         case .app:
-            guard let pid = system.frontmostPID(), pid != getpid() else { return }
+            guard let pid = system.frontmostPID(), pid != getpid(), !isLeftAlone(pid) else { return }
             apply(Selection(pid: pid), placer: placer, label: label)
         case .window:
             guard let sel = frontSel(wholeApp: false) else { return }
@@ -407,16 +468,21 @@ public final class Shepherd {
         let fpid = system.frontmostPID()
         var apps: [pid_t: (name: String, count: Int)] = [:]
         var order: [pid_t] = []
-        for w in system.visibleWindows() {   // front to back
+        var frontWindow: CGWindow?
+        for w in engineWindows() {   // front to back
             ctx.total += 1
             if apps[w.pid] == nil {
                 apps[w.pid] = (w.app, 0)
                 order.append(w.pid)
-                if w.pid == fpid { ctx.frontWin = w.id; ctx.frontFrame = w.frame }   // first seen = its front window
+                if w.pid == fpid { ctx.frontWin = w.id; ctx.frontFrame = w.frame; frontWindow = w }   // first seen = its front window
             }
             apps[w.pid]!.count += 1
         }
-        if let fpid, let a = apps[fpid] { ctx.front = .init(pid: fpid, name: a.name, count: a.count) }
+        if let fpid, let a = apps[fpid] {
+            ctx.front = .init(pid: fpid, name: a.name, count: a.count)
+            let cgTitle = frontWindow?.title.flatMap { $0.isEmpty ? nil : $0 }
+            ctx.frontTitle = cgTitle ?? ctx.frontWin.flatMap { axTitles[$0] }
+        }
         ctx.others = order.filter { $0 != fpid }.map { MenuContext.App(pid: $0, name: apps[$0]!.name, count: apps[$0]!.count) }
             .sorted { $0.name < $1.name }
         return ctx
@@ -437,27 +503,6 @@ public final class Shepherd {
                 if !still.isEmpty { kept[pid] = still }
             }
             retryOffer = kept.isEmpty ? nil : RetryOffer(kind: old.kind, at: old.at, missed: kept, run: old.run, retry: old.retry)
-        }
-    }
-
-    /// Reads the titles of an offer's windows off the main thread (an app that doesn't
-    /// answer costs only its own timeout there); the menu uses them when it next opens.
-    func fetchRetryTitles(_ missed: [pid_t: Set<UInt32>]) {
-        let want = missed.mapValues { $0.filter { axTitles[$0] == nil } }.filter { !$0.value.isEmpty }
-        guard !want.isEmpty else { return }
-        let system = self.system
-        Task { @MainActor [weak self] in
-            let got: [UInt32: String] = await AXWorker.detached {
-                var out: [UInt32: String] = [:]
-                for (pid, ids) in want {
-                    guard let wins = try? system.appWindows(pid: pid) else { continue }
-                    for w in wins {
-                        if let id = w.windowID, ids.contains(id), let t = w.title, !t.isEmpty { out[id] = t }
-                    }
-                }
-                return out
-            }
-            self?.axTitles.merge(got) { _, new in new }
         }
     }
 
@@ -482,6 +527,41 @@ public final class Shepherd {
     }
 
     // MARK: Lifecycle (auto-restore orchestration is in Shepherd+Restore)
+
+    /// Forget every remembered position: this setup's and every other setup's
+    /// layouts, the frozen copies Revert uses, and every app spot. Runtime
+    /// bookkeeping goes too; learning starts over from the next snapshots.
+    public func forgetAll() {
+        book.layouts = [:]
+        book.frozen = [:]
+        lastChange = nil
+        store.save(book.layouts)
+        frozenStore.save(FrozenState())
+        spots.spots = [:]
+        spots.holders = [:]
+        spotStore.save(spots.spots)
+        spotsDirty = false
+        firstSeen = [:]
+        newKindWaits = [:]
+        newReadyAt = [:]
+        newResets = [:]
+        notNew = []
+        draggedNew = []
+        previousSighting = []
+        lastTickWindows = []
+        book.restoredIds = []
+        book.leftBehind = []
+        book.offscreen = []
+        book.protect = [:]
+        book.homeless = []
+        book.visibleAtLastTick = []
+        book.lastSeenAt = [:]
+        lastRecorded = [:]
+        heldByRestore = [:]
+        axTitles = [:]
+        retryOffer = nil
+        Log.info("forgot all remembered window positions")
+    }
 
     /// Forget closed windows; frozen copies that lost some are saved now, not at the next screen change.
     @discardableResult

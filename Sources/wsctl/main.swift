@@ -10,7 +10,7 @@ let args = Array(CommandLine.arguments.dropFirst())
 func fmt(_ r: CGRect) -> String { String(format: "%.0f %.0f %.0f %.0f", r.minX, r.minY, r.width, r.height) }
 
 func usage() -> Never {
-    print("usage: wsctl screens | windows | front [seconds] | ax [seconds] | cg <app name> | move <id> <x> <y> <w> <h> | scan | check <id|title> <n|own> <x y w h|center|default>")
+    print("usage: wsctl screens | windows | front [seconds] | ax [seconds] | cg <app name> | move <id> <x> <y> <w> <h> | scan | check <id|title> <n|own> <x y w h|center|default> | leavealone [list|add|remove <bundle id>]")
     exit(2)
 }
 
@@ -71,6 +71,19 @@ case "move":
     guard let win = handle(for: id) else { print("no window \(id)"); exit(1) }
     do { try win.setFrame(CGRect(x: x, y: y, width: w, height: h)); print("moved") }
     catch { print("failed: \(error)"); exit(1) }
+case "leavealone":   // the app's leave-alone bundle IDs (Window Shepherd ignores these apps entirely)
+    let d = UserDefaults(suiteName: "com.windowshepherd.WindowShepherd") ?? .standard
+    var list = LeaveAlone.current(d)
+    switch args.dropFirst().first {
+    case "add" where args.count == 3:
+        list.insert(args[2]); d.set(list.sorted(), forKey: LeaveAlone.defaultsKey); print("added \(args[2])")
+    case "remove" where args.count == 3:
+        list.remove(args[2]); d.set(list.sorted(), forKey: LeaveAlone.defaultsKey); print("removed \(args[2])")
+    case nil, "list":
+        for b in list.sorted() { print(b) }
+        if list.isEmpty { print("(empty)") }
+    default: usage()
+    }
 case "scan":
     // Runs the Customize Shortcuts clash scan and prints what it found.
     let t0 = Date()

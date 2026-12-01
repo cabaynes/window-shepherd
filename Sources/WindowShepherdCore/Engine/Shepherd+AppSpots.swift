@@ -292,7 +292,7 @@ extension Shepherd {
     /// after a restart) with no per-window entry are new, and this look is their first
     /// sighting. Every other window already open isn't.
     func noteNewAtStart(key: String) {
-        let visible = system.visibleWindows()
+        let visible = engineWindows()
         let screens = system.screens()
         let layout = book.layouts[key] ?? [:]
         let t = Date().timeIntervalSince1970

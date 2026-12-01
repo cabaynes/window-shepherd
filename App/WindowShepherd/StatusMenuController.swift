@@ -8,6 +8,8 @@ struct MenuHooks {
     var binder: () -> HotkeyBinder?
     var launchAtLogin: () -> Bool
     var needsAccess: () -> Bool
+    /// The user's Pause toggle (the engine also pauses itself without Accessibility).
+    var paused: () -> Bool
     var perform: (MenuAction) -> Void
 }
 
@@ -113,6 +115,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         var inputs = MenuInputs(ctx: s.menuContext(), screens: s.system.screens(), bindings: binder?.bindings ?? derive(cfg),
                                 config: cfg, retry: s.retryRows(), launchAtLogin: hooks.launchAtLogin(),
                                 needsAccess: hooks.needsAccess(), retryAt: s.retryOffer?.at)
+        inputs.paused = hooks.paused()
         inputs.rectangleShared = binder?.rectangleShared.count ?? 0
         inputs.revert = s.revertInfo()
         render(MenuModel.build(inputs), into: menu)

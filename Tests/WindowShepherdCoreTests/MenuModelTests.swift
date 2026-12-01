@@ -89,9 +89,33 @@ final class MenuModelTests: XCTestCase {
 
     func testBottomOfMenu() {
         let t = titles(MenuModel.build(inputs()))
-        XCTAssertEqual(Array(t.suffix(11)), ["-", "Customize shortcuts…", "Keyboard shortcuts", "-",
-            "Launch at Login", "About Window Shepherd", "Check for Updates…", "Open Log…", "-",
-            "Accessibility access: on", "Quit Window Shepherd"])
+        XCTAssertEqual(Array(t.suffix(14)), ["-", "Customize shortcuts…", "Keyboard shortcuts", "-",
+            "Launch at Login", "Pause Window Shepherd", "About Window Shepherd", "Check for Updates…", "Open Log…",
+            "Forget all remembered positions…", "-", "Screens: Built-in + DELL", "Accessibility access: on",
+            "Quit Window Shepherd"])
+    }
+
+    func testPauseAndForgetRows() {
+        var i = inputs()
+        i.paused = true
+        let m = MenuModel.build(i)
+        let node = m.first {
+            if case .toggle(let t, _, _) = $0 { return t == "Pause Window Shepherd" }
+            return false
+        }
+        guard let node, case let .toggle(title, on, action) = node else { return XCTFail("no pause toggle") }
+        XCTAssertEqual(title, "Pause Window Shepherd")
+        XCTAssertTrue(on)
+        XCTAssertEqual(action, .pause)
+        XCTAssertTrue(m.contains(.item(title: "Forget all remembered positions…", keys: nil, action: .forgetAll)))
+    }
+
+    func testThisWindowShowsTitle() {
+        var i = inputs()
+        i.ctx.frontTitle = "Window Shepherd on GitHub"
+        let m = MenuModel.build(i)
+        guard case let .submenu(_, _, children) = m[0] else { return XCTFail() }
+        XCTAssertEqual(titles(children)[0], "This window (Safari — Window Shepherd on GitHub)")
     }
 
     func testAccessibilityNoteFollowsAccess() {

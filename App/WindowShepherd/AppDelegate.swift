@@ -27,6 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launched = false
     /// A previous copy was still around at launch: its "off" notice may land after ours.
     private var racedWithDuplicate = false
+    /// The user's Pause toggle, kept across launches. The engine's `paused` is
+    /// this OR missing Accessibility; the menu shows only the user's choice.
+    private var userPaused = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // One copy at a time: two would fight over the same keys and the same windows
@@ -58,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func launchApp() {
         launched = true
+        userPaused = UserDefaults.standard.bool(forKey: "pausedByUser")
         Log.info("Window Shepherd \(Bundle.main.shortVersion) started")
         updater = Updater()
         shepherd = Shepherd(system: LiveWindowSystem(), store: LayoutStore())
@@ -66,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             binder: { [weak self] in self?.binder },
             launchAtLogin: { LaunchAtLogin.isEnabled },
             needsAccess: { [weak self] in !(self?.permission.isTrusted ?? true) },
+            paused: { [weak self] in self?.userPaused ?? false },
             perform: { [weak self] in self?.perform($0) }))
         binder = HotkeyBinder(shepherd: shepherd, store: ShortcutStore()) { [weak self] in
             // Not DispatchQueue.main: popUp blocks until the menu closes, and inside a
@@ -137,9 +142,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Start moving windows: the engine, hotkeys, and tell Hammerspoon.
     private func activate() {
-        shepherd.paused = false
+        shepherd.paused = userPaused   // a user pause survives a permission round-trip
         shepherd.start()
-        binder.active = true
+        binder.active = !userPaused
         announce()
         #if !DEBUG
         // On by default: the first time the app runs with the permission and no
@@ -255,15 +260,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .openLog:
             Log.flush()   // queued lines land before Finder shows the file
             NSWorkspace.shared.activateFileViewerSelecting([Log.fileURL])
+        case .pause: setPaused(!userPaused)
+        case .forgetAll: confirmForgetAll()
         case .grantAccess: showOnboarding()
         case .quit: NSApp.terminate(nil)
         case .noop: break
         }
     }
 
+    /// The Pause toggle: hotkeys off, no restores, moves refused; the "active"
+    /// notice drops to "0" so the Hammerspoon mover steps back too. Without the
+    /// permission it changes nothing (the engine is paused either way).
+    private func setPaused(_ on: Bool) {
+        userPaused = on
+        UserDefaults.standard.set(on, forKey: "pausedByUser")
+        shepherd.paused = on || !permission.isTrusted
+        binder.active = permission.isTrusted && !on
+        announce()
+    }
+
+    /// "Forget all remembered positions" is destructive: ask first.
+    private func confirmForgetAll() {
+        // Not DispatchQueue.main: runModal would hold up every other main-queue job.
+        RunLoop.main.perform { [weak self] in
+            MainActor.assumeIsolated {
+                let alert = NSAlert()
+                alert.messageText = "Forget all remembered window positions?"
+                alert.informativeText = "Window Shepherd will stop putting windows back where they were and forget the "
+                    + "spots it learned for each app. It starts learning again as you use your Mac."
+                alert.addButton(withTitle: "Forget")
+                alert.addButton(withTitle: "Cancel")
+                NSApp.activate()
+                if alert.runModal() == .alertFirstButtonReturn { self?.shepherd.forgetAll() }
+            }
+        }
+    }
+
     private func tick() {
         permission.check()
         shepherd.tick()
+        shepherd.leaveAlone = LeaveAlone.current()   // `defaults write` picks up within a tick
         binder.syncRectangle()
         binder.syncNumberKeys()
     }
