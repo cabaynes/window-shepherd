@@ -18,3 +18,9 @@ It opens in the Console app (you can also open Console yourself and find `window
 - [ ] 8. Read the log. Every window that was moved has its own line naming the app, the window and where it went, like this:
 
     Safari window 351 → its spot on DELL U2718Q (90% centered), new window
+
+Document windows (added 2026-11-30):
+
+- [ ] 9. Open a PDF in Preview. It opens at Preview's own size and place, not full screen, and the log says "Preview window … is a document: left where Preview put it".
+- [ ] 10. Press ⌘N in Safari. It still goes to its usual spot.
+- [ ] 11. With a Preview window open on the big screen, unplug it and plug it back in. The Preview window comes back where it was.
