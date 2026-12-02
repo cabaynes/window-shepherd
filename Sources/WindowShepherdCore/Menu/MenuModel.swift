@@ -43,6 +43,8 @@ public struct MenuInputs {
     public var revert: RevertInfo?
     /// The user's Pause toggle (not "Accessibility is missing", which also pauses the engine).
     public var paused = false
+    /// The names of the apps on the leave-alone list, A–Z (running or not).
+    public var leftAloneApps: [String] = []
 
     public init(ctx: MenuContext, screens: [ScreenInfo], bindings: [ShortcutBinding], config: ShortcutConfig,
                 retry: (count: Int, titles: [String])?, launchAtLogin: Bool, needsAccess: Bool = false, retryAt: Date? = nil) {
@@ -154,25 +156,35 @@ public enum MenuModel {
         menu.append(.separator)
         if !i.screens.isEmpty { menu.append(.note("Screens: \(Screens.setupLabel(i.screens))")) }
         menu.append(.note("Accessibility access: \(i.needsAccess ? "off" : "on")"))
+        if !i.leftAloneApps.isEmpty { menu.append(.note("Left alone: " + i.leftAloneApps.joined(separator: ", "))) }
         menu.append(.item(title: "Quit Window Shepherd", keys: nil, action: .quit))
         return menu
     }
 
-    /// The "who" submenu under every action.
+    /// The "This window" row's title.
+    public static func thisWindowTitle(_ ctx: MenuContext) -> String? {
+        ctx.front.map { "This window (\(retryTitle(app: $0.name, title: ctx.frontTitle)))" }
+    }
+
+    /// The "who" submenu under every action. Leave-alone apps are listed as such, with no action.
     static func scopeMenu(_ ctx: MenuContext, _ keys: [String?], _ act: (Selection) -> MenuAction) -> [MenuNode] {
         func k(_ n: Int) -> String? { n < keys.count ? keys[n] : nil }
         var items: [MenuNode] = []
-        if let f = ctx.front {
-            items.append(.item(title: "This window (\(retryTitle(app: f.name, title: ctx.frontTitle)))", keys: k(0),
+        if let f = ctx.front, let title = thisWindowTitle(ctx) {
+            items.append(.item(title: title, keys: k(0),
                                action: act(Selection(pid: f.pid, winId: ctx.frontWin, preferWindowID: true))))
             items.append(.item(title: "All \(f.name) windows (\(f.count))", keys: k(1), action: act(Selection(pid: f.pid))))
             items.append(.separator)
+        } else if let f = ctx.frontLeftAlone {
+            items.append(.note("\(f.name): left alone"))
+            items.append(.separator)
         }
         items.append(.item(title: "Everything (\(ctx.total) windows)", keys: k(2), action: act(.everything)))
-        if !ctx.others.isEmpty { items.append(.separator) }
+        if !ctx.others.isEmpty || !ctx.leftAlone.isEmpty { items.append(.separator) }
         for a in ctx.others {
             items.append(.item(title: "\(a.name) (\(a.count))", keys: nil, action: act(Selection(pid: a.pid))))
         }
+        for a in ctx.leftAlone { items.append(.note("\(a.name) (\(a.count)): left alone")) }
         return items
     }
 

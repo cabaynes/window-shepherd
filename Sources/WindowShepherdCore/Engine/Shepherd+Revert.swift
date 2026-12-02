@@ -20,13 +20,19 @@ extension Shepherd {
     }
 
     /// The menu opened: you've seen it, stop flashing (nothing is resolved).
-    /// Also fill in the front window's title for "This window" when the window
-    /// list didn't have one (it needs Screen Recording; AX only needs Accessibility).
-    public func menuOpened() {
+    /// Also read the front window's title for "This window" when the window list
+    /// has none (it needs Screen Recording; AX only needs Accessibility). Read
+    /// fresh every time (a tab switch changes it); `titleChanged` runs, on main,
+    /// once a title different from the one the menu was built with comes back.
+    public func menuOpened(titleChanged: (@MainActor () -> Void)? = nil) {
         setFlashing(false)
         let ctx = menuContext()
-        if let pid = ctx.front?.pid, let win = ctx.frontWin, ctx.frontTitle == nil {
-            fetchAXTitles([pid: [win]])
+        guard let pid = ctx.front?.pid, let win = ctx.frontWin,
+              system.visibleWindows().first(where: { $0.id == win })?.title?.isEmpty != false else { return }
+        let shown = ctx.frontTitle
+        fetchAXTitles([pid: [win]], fresh: true) { [weak self] in
+            guard let self, self.axTitles[win] != shown else { return }
+            titleChanged?()
         }
     }
 
@@ -47,7 +53,7 @@ extension Shepherd {
     /// Put every window in the frozen copy back where it was, replacing any
     /// restore still running (quietly), with the full patience.
     public func revert() {
-        guard !paused else { alert("Window Shepherd is paused"); return }
+        guard !paused else { refusedWhilePaused(); return }
         let key = Screens.setupKey(system.screens())
         guard let copy = book.frozen[key] else { return }
         cancelRestores()

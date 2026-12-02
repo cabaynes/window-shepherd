@@ -31,6 +31,10 @@ public struct MenuContext: Equatable {
     public var frontTitle: String?
     public var total = 0
     public var others: [App] = []   // A–Z
+    /// The front app, when it's on the leave-alone list (then `front` is nil).
+    public var frontLeftAlone: App?
+    /// Other apps on screen that are on the leave-alone list, A–Z (not counted in `total`).
+    public var leftAlone: [App] = []
 }
 
 /// The engine: moves windows, runs auto-restore, and keeps the retry offer.
@@ -115,8 +119,9 @@ public final class Shepherd {
 
     /// AX titles for windows that lack one, read off the main thread (an app that
     /// doesn't answer costs only its own timeout there); `axTitles` merges the result.
-    func fetchAXTitles(_ missed: [pid_t: Set<UInt32>]) {
-        let want = missed.mapValues { $0.filter { axTitles[$0] == nil } }.filter { !$0.value.isEmpty }
+    /// `fresh`: read them again even if known. `then` runs on main once merged.
+    func fetchAXTitles(_ missed: [pid_t: Set<UInt32>], fresh: Bool = false, then: (@MainActor () -> Void)? = nil) {
+        let want = missed.mapValues { $0.filter { fresh || axTitles[$0] == nil } }.filter { !$0.value.isEmpty }
         guard !want.isEmpty else { return }
         let system = self.system
         Task { @MainActor [weak self] in
@@ -131,6 +136,7 @@ public final class Shepherd {
                 return out
             }
             self?.axTitles.merge(got) { _, new in new }
+            then?()
         }
     }
 
@@ -167,7 +173,9 @@ public final class Shepherd {
     public var undocked = UndockedWindows.defaults
 
     /// True while nothing should happen: the user's Pause, or Accessibility missing.
-    /// Pausing cancels scheduled restores; a job already running finishes.
+    /// Pausing cancels scheduled restores; a job already running finishes. Windows
+    /// open at Resume stay where they are: nothing watched them while paused, so
+    /// they'd otherwise look brand new and be sent to their app's spots.
     public var paused = false {
         didSet {
             guard paused != oldValue else { return }
@@ -175,14 +183,54 @@ public final class Shepherd {
                 cancelRestores()
                 resumeRestore = false
                 revertPending = nil
+                updateBusy()   // the scheduled passes kept the icon busy; no tick runs to clear it
+            } else {
+                leaveOpenWindowsWhereTheyAre()
             }
             Log.info(paused ? "paused" : "resumed")
         }
     }
 
-    /// Bundle IDs Window Shepherd never touches (no moves, restores, spots or
-    /// menu rows), from the user's leave-alone list. Empty = everyone.
-    public var leaveAlone = Set<String>()
+    /// Accessibility is missing (the app sets it): a refused move says so, not "paused".
+    public var needsAccess = false
+    /// A move was refused for want of Accessibility: the app shows how to grant it.
+    public var onNeedsAccess: (() -> Void)?
+
+    /// Bundle IDs Window Shepherd never touches (no moves, restores or spots; the menu
+    /// lists them as left alone), from the user's leave-alone list. Empty = everyone.
+    /// An app taken off the list keeps its windows where they are: they were out of
+    /// sight while it was on, so they'd otherwise look brand new.
+    public var leaveAlone = Set<String>() {
+        didSet {
+            let back = oldValue.subtracting(leaveAlone)
+            guard !back.isEmpty else { return }
+            let pids = Set(system.visibleWindows().map(\.pid).filter { system.bundleID(pid: $0).map(back.contains) == true })
+            leaveOpenWindowsWhereTheyAre(pids: pids)
+            Log.info("off the leave-alone list: \(back.sorted().joined(separator: ", "))")
+        }
+    }
+
+    /// Windows open right now are never placed as new: those of `pids` on screen, and
+    /// every window that isn't on screen (another Space, minimized); nil = every open window.
+    func leaveOpenWindowsWhereTheyAre(pids: Set<pid_t>? = nil) {
+        let visible = system.visibleWindows()
+        let onScreen = Set(visible.map(\.id))
+        var ids = Set(system.allWindowIDs().subtracting(onScreen).map { String($0) })
+        for w in visible where pids?.contains(w.pid) ?? true { ids.insert(String(w.id)) }
+        for id in ids { leaveFirstSeen(id) }
+        previousSighting = engineWindows()
+        snapshotTimes = []   // a gap: a move seen next can't be timed against the mouse
+    }
+
+    /// A move or Revert refused while paused: say why, and how to fix it.
+    func refusedWhilePaused() {
+        if needsAccess {
+            alert("Window Shepherd needs Accessibility access to move windows")
+            onNeedsAccess?()
+        } else {
+            alert("Window Shepherd is paused")
+        }
+    }
 
     /// The on-screen windows Window Shepherd acts on: `visibleWindows` minus
     /// leave-alone apps. Everything the engine sees goes through this.
@@ -246,8 +294,8 @@ public final class Shepherd {
     /// once. Acting on a whole app brings that app to the front. `then` runs once it's done,
     /// unless a newer move interrupted it.
     public func apply(_ sel: Selection, placer: Placer, label: String, then: (@MainActor () -> Void)? = nil) {
-        guard !paused else { alert("Window Shepherd is paused"); return }
-        if let pid = sel.pid, isLeftAlone(pid) { return }   // leave-alone: not even a menu row
+        guard !paused else { refusedWhilePaused(); return }
+        if let pid = sel.pid, isLeftAlone(pid) { return }   // leave-alone: never moved
         let startSetup = book.lastSetup     // if the screens change mid-move, save nothing
         let screens = system.screens()
         let main = system.mainScreen()
@@ -415,7 +463,7 @@ public final class Shepherd {
     /// The front app (whole app) or its front window; nil if no app is in front,
     /// or the front app is Window Shepherd itself (its own windows aren't movable).
     func frontSel(wholeApp: Bool) -> Selection? {
-        guard let pid = system.frontmostPID(), pid != getpid(), !isLeftAlone(pid) else { return nil }
+        guard let pid = system.frontmostPID(), pid != getpid(), !leftAloneSaysSo(pid) else { return nil }
         if wholeApp { return Selection(pid: pid) }
         let first = engineWindows().first { $0.pid == pid }   // front to back: its front window
         return Selection(pid: pid, winId: first?.id ?? 0, quiet: true)  // 0 = not listed: use the focused window
@@ -455,12 +503,19 @@ public final class Shepherd {
         switch scope {
         case .all: apply(.everything, placer: placer, label: label)
         case .app:
-            guard let pid = system.frontmostPID(), pid != getpid(), !isLeftAlone(pid) else { return }
+            guard let pid = system.frontmostPID(), pid != getpid(), !leftAloneSaysSo(pid) else { return }
             apply(Selection(pid: pid), placer: placer, label: label)
         case .window:
             guard let sel = frontSel(wholeApp: false) else { return }
             apply(sel, placer: placer, label: label)
         }
+    }
+
+    /// A key pressed on a leave-alone app: true, and the HUD says why nothing moved.
+    func leftAloneSaysSo(_ pid: pid_t) -> Bool {
+        guard isLeftAlone(pid) else { return false }
+        alert("\(system.appName(pid: pid) ?? "That app") is on your leave-alone list")
+        return true
     }
 
     public func menuContext() -> MenuContext {
@@ -469,6 +524,13 @@ public final class Shepherd {
         var apps: [pid_t: (name: String, count: Int)] = [:]
         var order: [pid_t] = []
         var frontWindow: CGWindow?
+        if !leaveAlone.isEmpty {   // listed apart, as left alone
+            var alone: [pid_t: (name: String, count: Int)] = [:]
+            for w in system.visibleWindows() where isLeftAlone(w.pid) { alone[w.pid, default: (w.app, 0)].count += 1 }
+            let list = alone.map { MenuContext.App(pid: $0.key, name: $0.value.name, count: $0.value.count) }
+            ctx.frontLeftAlone = list.first { $0.pid == fpid }
+            ctx.leftAlone = list.filter { $0.pid != fpid }.sorted { $0.name < $1.name }
+        }
         for w in engineWindows() {   // front to back
             ctx.total += 1
             if apps[w.pid] == nil {
@@ -511,7 +573,7 @@ public final class Shepherd {
     public func retryRows() -> (count: Int, titles: [String])? {
         guard let offer = retryOffer else { return nil }
         var titles: [String] = []
-        for w in system.visibleWindows() where offer.missed[w.pid]?.contains(w.id) == true {
+        for w in engineWindows() where offer.missed[w.pid]?.contains(w.id) == true {
             titles.append(retryTitle(app: w.app, title: w.title?.isEmpty == false ? w.title : axTitles[w.id]))
         }
         if titles.isEmpty { retryOffer = nil; return nil }
@@ -532,6 +594,17 @@ public final class Shepherd {
     /// layouts, the frozen copies Revert uses, and every app spot. Runtime
     /// bookkeeping goes too; learning starts over from the next snapshots.
     public func forgetAll() {
+        // Whatever is moving or about to move stops first: a restore or placement still
+        // running would record spots and positions again the moment it finished.
+        cancelRestores()
+        if runner.current != nil { runner.stopCurrent(reportAs: nil) }
+        releasePlacing()
+        landing.clear()
+        resumeRestore = false
+        revertPending = nil
+        homelessAt = [:]
+        book.settled = true
+        setFlashing(false)
         book.layouts = [:]
         book.frozen = [:]
         lastChange = nil
@@ -547,7 +620,7 @@ public final class Shepherd {
         newResets = [:]
         notNew = []
         draggedNew = []
-        previousSighting = []
+        snapshotTimes = []
         lastTickWindows = []
         book.restoredIds = []
         book.leftBehind = []
@@ -560,6 +633,8 @@ public final class Shepherd {
         heldByRestore = [:]
         axTitles = [:]
         retryOffer = nil
+        leaveOpenWindowsWhereTheyAre()   // nothing open now counts as a new window
+        updateBusy()
         Log.info("forgot all remembered window positions")
     }
 
@@ -601,7 +676,7 @@ public final class Shepherd {
         let key = Screens.setupKey(system.screens())
         book.lastSetup = key
         noteNewAtStart(key: key)
-        book.snapshot(key: key, windows: system.visibleWindows(), screens: system.screens(), now: nowSeconds)
+        book.snapshot(key: key, windows: engineWindows(), screens: system.screens(), now: nowSeconds)
         noteSnapshot()
     }
 }

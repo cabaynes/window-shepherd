@@ -29,6 +29,10 @@ public final class JobContext {
     public func append(_ s: @escaping JobStep) { steps.append(s) }
     /// The job is over (a step may still be finishing an await it began before).
     public private(set) var ended = false
+    /// Dropped without a newer job taking over (stopped silently, or cleared as stale):
+    /// a step that was mid-await records nothing when it returns, since the job's
+    /// report (or the reason it was stopped) has already moved on.
+    public internal(set) var abandoned = false
 
     /// Something that must be undone even if the job is cut short. Added after the job
     /// ended (a step that was mid-await), it runs at once.
@@ -122,6 +126,7 @@ public final class JobRunner {
         guard let job = active else { return }
         active = nil
         job.task?.cancel()
+        job.ctx.abandoned = true
         job.ctx.end()
         if let reportAs { job.done(reportAs) }
         onBusyChanged?()
@@ -136,6 +141,7 @@ public final class JobRunner {
         Log.info("cleared a stale job")
         active = nil
         job.task?.cancel()
+        job.ctx.abandoned = true
         job.ctx.end()
         job.done(.outOfTime)
         onBusyChanged?()

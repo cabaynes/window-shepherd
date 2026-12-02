@@ -118,6 +118,27 @@ final class MenuModelTests: XCTestCase {
         XCTAssertEqual(titles(children)[0], "This window (Safari — Window Shepherd on GitHub)")
     }
 
+    func testLeaveAloneAppsAreNotedNotHidden() {
+        var i = inputs()
+        i.ctx.front = nil
+        i.ctx.frontLeftAlone = .init(pid: 20, name: "Chrome", count: 2)
+        i.ctx.leftAlone = [.init(pid: 30, name: "VLC", count: 1)]
+        let m = MenuModel.build(i)
+        guard case let .submenu(_, _, children) = m[0] else { return XCTFail() }
+        XCTAssertEqual(titles(children), ["Chrome: left alone", "-", "Everything (5 windows)", "-", "Mail (2)",
+                                          "VLC (1): left alone"])
+        XCTAssertFalse(children.contains { if case .note = $0 { return false }; return titles([$0])[0].contains("Chrome") },
+                       "no row moves a left-alone app")
+    }
+
+    func testLeftAloneFooterNamesTheList() {
+        var i = inputs()
+        XCTAssertFalse(titles(MenuModel.build(i)).contains { $0.hasPrefix("Left alone") }, "no list, no line")
+        i.leftAloneApps = ["Google Chrome", "VLC"]
+        let t = titles(MenuModel.build(i))
+        XCTAssertEqual(Array(t.suffix(3)), ["Accessibility access: on", "Left alone: Google Chrome, VLC", "Quit Window Shepherd"])
+    }
+
     func testAccessibilityNoteFollowsAccess() {
         var i = inputs()
         i.needsAccess = true

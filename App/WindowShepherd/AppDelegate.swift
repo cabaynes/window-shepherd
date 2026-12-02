@@ -65,12 +65,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.info("Window Shepherd \(Bundle.main.shortVersion) started")
         updater = Updater()
         shepherd = Shepherd(system: LiveWindowSystem(), store: LayoutStore())
+        shepherd.leaveAlone = LeaveAlone.current()   // before the engine first looks at any window
         statusMenu = StatusMenuController(hooks: MenuHooks(
             shepherd: shepherd,
             binder: { [weak self] in self?.binder },
             launchAtLogin: { LaunchAtLogin.isEnabled },
             needsAccess: { [weak self] in !(self?.permission.isTrusted ?? true) },
             paused: { [weak self] in self?.userPaused ?? false },
+            leftAloneApps: { LeaveAlone.current().map(Self.appName(bundleID:)).sorted { $0.localizedStandardCompare($1) == .orderedAscending } },
             perform: { [weak self] in self?.perform($0) }))
         binder = HotkeyBinder(shepherd: shepherd, store: ShortcutStore()) { [weak self] in
             // Not DispatchQueue.main: popUp blocks until the menu closes, and inside a
@@ -78,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             RunLoop.main.perform { MainActor.assumeIsolated { self?.statusMenu.popUpAtMouse() } }
         }
         shepherd.onAlert = { HUD.show($0) }
+        shepherd.onNeedsAccess = { [weak self] in self?.showOnboarding() }   // its Grant button is one click away
         shepherd.onBusyChanged = { [weak self] in self?.statusMenu.setBusy($0) }
         shepherd.onFlashChanged = { [weak self] in self?.statusMenu.setFlashing($0) }
         shepherd.undocked = UndockedStore().load()
@@ -91,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             activate()
         } else {
             shepherd.paused = true
+            shepherd.needsAccess = true
             Log.info("waiting for the Accessibility permission")
             showOnboarding()
         }
@@ -142,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Start moving windows: the engine, hotkeys, and tell Hammerspoon.
     private func activate() {
+        shepherd.needsAccess = false
         shepherd.paused = userPaused   // a user pause survives a permission round-trip
         shepherd.start()
         binder.active = !userPaused
@@ -168,6 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onboardingWindow?.makeKeyAndOrderFront(nil)
         } else {
             shepherd.paused = true
+            shepherd.needsAccess = true
             binder.active = false
             announce()
         }
@@ -298,10 +304,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func tick() {
         permission.check()
-        shepherd.tick()
         shepherd.leaveAlone = LeaveAlone.current()   // `defaults write` picks up within a tick
+        shepherd.tick()
         binder.syncRectangle()
         binder.syncNumberKeys()
+    }
+}
+
+extension AppDelegate {
+    /// An app's name for a bundle ID: running, else installed, else the ID itself.
+    static func appName(bundleID: String) -> String {
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first, let n = app.localizedName {
+            return n
+        }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        }
+        return bundleID
     }
 }
 

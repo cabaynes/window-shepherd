@@ -11,7 +11,7 @@ extension Shepherd {
         // Safety net: a job that outlived its own deadline is stale; clear it
         // so it can't pause snapshots (and so auto-restore) forever.
         runner.clearIfStale(now: now())
-        if runner.current?.kind != .place { releasePlacing() }   // cleared as stale: its `done` never runs
+        if runner.current?.kind != .place { releasePlacing() }   // a placement stopped silently (no `done`)
         checkScreens()
         spotsTick()
         updateBusy()

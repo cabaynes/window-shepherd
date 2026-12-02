@@ -32,9 +32,13 @@ final class KeyRecorder {
             let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
             let flags = event.flags
             // ⌘Q quits even while recording (with no other modifier): recording it
-            // would trap the window with no way out but the mouse.
-            if code == 12 && flags.intersection([.maskCommand, .maskShift, .maskControl, .maskAlternate]) == .maskCommand {
-                return Unmanaged.passUnretained(event)
+            // would trap the window with no way out but the mouse. The app has no main
+            // menu to catch it, so quit here. The tap runs on the main run loop. Another
+            // app in front (recording left on): its ⌘Q is its own, passed through.
+            if isQuitShortcut(code: code, flags: flags) {
+                guard MainActor.assumeIsolated({ NSApp.isActive }) else { return Unmanaged.passUnretained(event) }
+                DispatchQueue.main.async { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+                return nil
             }
             DispatchQueue.main.async { MainActor.assumeIsolated { rec.onKey?(code, flags) } }
             return nil   // swallow it
@@ -46,7 +50,12 @@ final class KeyRecorder {
         } else {
             Log.info("recorder: couldn't create an event tap; listening in this window only")
             localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-                self?.onKey?(e.keyCode, CGEventFlags(rawValue: UInt64(e.modifierFlags.rawValue)))
+                let flags = CGEventFlags(rawValue: UInt64(e.modifierFlags.rawValue))
+                if isQuitShortcut(code: e.keyCode, flags: flags) {   // as above
+                    DispatchQueue.main.async { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+                    return nil
+                }
+                self?.onKey?(e.keyCode, flags)
                 return nil
             }
         }

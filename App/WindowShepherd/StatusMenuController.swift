@@ -10,6 +10,8 @@ struct MenuHooks {
     var needsAccess: () -> Bool
     /// The user's Pause toggle (the engine also pauses itself without Accessibility).
     var paused: () -> Bool
+    /// The leave-alone list, as app names A–Z.
+    var leftAloneApps: () -> [String]
     var perform: (MenuAction) -> Void
 }
 
@@ -116,6 +118,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                                 config: cfg, retry: s.retryRows(), launchAtLogin: hooks.launchAtLogin(),
                                 needsAccess: hooks.needsAccess(), retryAt: s.retryOffer?.at)
         inputs.paused = hooks.paused()
+        inputs.leftAloneApps = hooks.leftAloneApps()
         inputs.rectangleShared = binder?.rectangleShared.count ?? 0
         inputs.revert = s.revertInfo()
         render(MenuModel.build(inputs), into: menu)
@@ -133,7 +136,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         guard menu === self.menu else { return }
-        hooks.shepherd.menuOpened()
+        hooks.shepherd.menuOpened { [weak self] in self?.refreshThisWindowRows() }
         guard clickTap == nil else { return }
         let me = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
@@ -150,6 +153,24 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         CFRunLoopAddSource(CFRunLoopGetMain(), clickSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
     }
+
+    /// The front window's title came back after the menu was built: retitle the open
+    /// menu's "This window" rows in place (rebuilding would close an open submenu).
+    private func refreshThisWindowRows() {
+        guard let title = MenuModel.thisWindowTitle(hooks.shepherd.menuContext()) else { return }
+        for row in menu.items {
+            guard let mi = row.submenu?.items.first(where: { $0.identifier == Self.thisWindowID }) else { continue }
+            if let old = mi.attributedTitle, let tab = old.string.firstIndex(of: "\t") {
+                let s = NSMutableAttributedString(attributedString: old)
+                s.replaceCharacters(in: NSRange(old.string.startIndex..<tab, in: old.string), with: title)
+                mi.attributedTitle = s
+            } else {
+                mi.title = title
+            }
+        }
+    }
+
+    private static let thisWindowID = NSUserInterfaceItemIdentifier("thisWindow")
 
     func menuDidClose(_ menu: NSMenu) {
         guard menu === self.menu, let tap = clickTap else { return }
@@ -223,6 +244,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 let mi = NSMenuItem(title: title, action: #selector(clicked(_:)), keyEquivalent: "")
                 mi.target = self
                 mi.representedObject = ActionBox(action)
+                if title.hasPrefix("This window (") { mi.identifier = Self.thisWindowID }
                 if let keys {
                     // Indented inside the text, not with indentationLevel: that shifts the whole row,
                     // tab stops included, so its keys would sit right of everyone else's.

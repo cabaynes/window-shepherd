@@ -35,6 +35,12 @@ final class Landing: @unchecked Sendable {
         return ready
     }
 
+    /// Nothing is checked any more (Forget all).
+    func clear() {
+        lock.lock(); defer { lock.unlock() }
+        waiting = []
+    }
+
     /// Windows with a move not checked yet: where they are isn't trusted until it is.
     func pending() -> Set<UInt32> {
         lock.lock(); defer { lock.unlock() }

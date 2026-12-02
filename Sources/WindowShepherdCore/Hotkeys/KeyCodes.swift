@@ -116,3 +116,9 @@ public func mods(fromCGFlags f: CGEventFlags) -> Set<Mod> {
     if f.contains(.maskControl) { m.insert(.ctrl) }
     return m
 }
+
+/// ⌘Q (no other modifier) by the character the layout types, not the key's position:
+/// on AZERTY the QWERTY Q key types A. `name` maps a key code to that character.
+public func isQuitShortcut(code: UInt16, flags: CGEventFlags, name: (UInt16) -> String? = { KeyCodes.name(for: $0) }) -> Bool {
+    mods(fromCGFlags: flags) == [.cmd] && name(code) == "q"
+}

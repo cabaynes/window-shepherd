@@ -156,6 +156,7 @@ public func appStep<V>(pid: pid_t, wanted: [UInt32: V], system: WindowSystem, wo
                     if win.isFullScreen { return .none }
                     do { try action(win, value); return .some(nil) } catch { return .some((error as? AXFailure)?.code ?? 0) }
                 }
+                if ctx.abandoned { return nil }   // dropped while the app answered: its report is already out
                 guard let error else {
                     if gate() {
                         Log.info("\(name) window \(id) is in full screen: left alone")
