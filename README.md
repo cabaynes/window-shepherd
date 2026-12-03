@@ -38,6 +38,12 @@ Pick an action, then who it applies to:
 
 Actions: Full screen, 90%, 60%, Center, the four halves, the four corners, and **Move to <screen> (n): Full screen / 90% / same size**, listing only the screens the window isn't already on. Moving a whole app brings that app to the front.
 
+### Pause it, or leave an app alone
+
+- **Pause Window Shepherd** in the ⧉ menu stops everything: no shortcuts, no restores and no moves. A move that's already running finishes. When you resume, windows you opened or moved while it was paused stay where they are.
+- **Leave Safari alone** (the row names whatever app is in front) tells Window Shepherd to ignore that app completely. It won't move, restore or remember its windows. With that app in front, the same row reads **Stop leaving Safari alone**. Left-alone apps still show up in the menu, marked "left alone", and a line at the bottom names them all.
+- **Forget all remembered positions…** wipes every spot it has learned, for all your screen setups, after asking you first. It starts learning again as you use your Mac.
+
 ### Keyboard shortcuts
 
 Shortcuts are written in keyboard order: ⌃ ⌥ ⌘ key ⇧.
