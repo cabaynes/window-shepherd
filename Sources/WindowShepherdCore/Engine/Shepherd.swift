@@ -35,6 +35,8 @@ public struct MenuContext: Equatable {
     public var frontLeftAlone: App?
     /// Other apps on screen that are on the leave-alone list, A–Z (not counted in `total`).
     public var leftAlone: [App] = []
+    /// The bundle ID of the app in front (`front` or `frontLeftAlone`), for the leave-alone row.
+    public var frontBundle: String?
 }
 
 /// The engine: moves windows, runs auto-restore, and keeps the retry offer.
@@ -544,6 +546,9 @@ public final class Shepherd {
             ctx.front = .init(pid: fpid, name: a.name, count: a.count)
             let cgTitle = frontWindow?.title.flatMap { $0.isEmpty ? nil : $0 }
             ctx.frontTitle = cgTitle ?? ctx.frontWin.flatMap { axTitles[$0] }
+        }
+        if let fpid, ctx.front != nil || ctx.frontLeftAlone != nil, let b = system.bundleID(pid: fpid), !b.isEmpty {
+            ctx.frontBundle = b
         }
         ctx.others = order.filter { $0 != fpid }.map { MenuContext.App(pid: $0, name: apps[$0]!.name, count: apps[$0]!.count) }
             .sorted { $0.name < $1.name }

@@ -268,6 +268,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSWorkspace.shared.activateFileViewerSelecting([Log.fileURL])
         case .pause: setPaused(!userPaused)
         case .forgetAll: confirmForgetAll()
+        case let .leaveAlone(bundleID, on):
+            shepherd.leaveAlone = LeaveAlone.set(bundleID, on)   // in force now, not at the next tick
+            let name = Self.appName(bundleID: bundleID)
+            HUD.show(on ? "Window Shepherd will leave \(name) alone" : "Window Shepherd will move \(name) windows again")
         case .grantAccess: showOnboarding()
         case .quit: NSApp.terminate(nil)
         case .noop: break

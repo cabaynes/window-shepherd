@@ -10,4 +10,13 @@ public enum LeaveAlone {
     public static func current(_ defaults: UserDefaults = .standard) -> Set<String> {
         Set(defaults.stringArray(forKey: defaultsKey) ?? [])
     }
+
+    /// Put an app on the list (`on`) or take it off; returns the new list.
+    @discardableResult
+    public static func set(_ bundleID: String, _ on: Bool, _ defaults: UserDefaults = .standard) -> Set<String> {
+        var list = current(defaults)
+        if on { list.insert(bundleID) } else { list.remove(bundleID) }
+        defaults.set(list.sorted(), forKey: defaultsKey)
+        return list
+    }
 }

@@ -25,6 +25,8 @@ public enum MenuAction: Equatable {
     case pause
     /// Wipe every remembered position: layouts, frozen copies, app spots.
     case forgetAll
+    /// Put the app on the leave-alone list (`on`) or take it off.
+    case leaveAlone(bundleID: String, on: Bool)
     case customize, noop, launchAtLogin, about, checkForUpdates, openLog, quit, grantAccess
 }
 
@@ -149,6 +151,13 @@ public enum MenuModel {
         menu.append(.separator)
         menu.append(.toggle(title: "Launch at Login", on: i.launchAtLogin, action: .launchAtLogin))
         menu.append(.toggle(title: "Pause Window Shepherd", on: i.paused, action: .pause))
+        if let b = i.ctx.frontBundle {   // the app in front: one click either way
+            if let f = i.ctx.frontLeftAlone {
+                menu.append(.item(title: "Stop leaving \(f.name) alone", keys: nil, action: .leaveAlone(bundleID: b, on: false)))
+            } else if let f = i.ctx.front {
+                menu.append(.item(title: "Leave \(f.name) alone", keys: nil, action: .leaveAlone(bundleID: b, on: true)))
+            }
+        }
         menu.append(.item(title: "About Window Shepherd", keys: nil, action: .about))
         menu.append(.item(title: "Check for Updates…", keys: nil, action: .checkForUpdates))
         menu.append(.item(title: "Open Log…", keys: nil, action: .openLog))

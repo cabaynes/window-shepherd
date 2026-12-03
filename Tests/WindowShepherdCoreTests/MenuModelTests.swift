@@ -131,6 +131,21 @@ final class MenuModelTests: XCTestCase {
                        "no row moves a left-alone app")
     }
 
+    func testLeaveAloneRowForTheFrontApp() {
+        var i = inputs()
+        XCTAssertFalse(titles(MenuModel.build(i)).contains { $0.contains("alone") }, "no bundle ID known: no row")
+        i.ctx.frontBundle = "com.apple.Safari"
+        XCTAssertTrue(MenuModel.build(i).contains(.item(title: "Leave Safari alone", keys: nil,
+                                                        action: .leaveAlone(bundleID: "com.apple.Safari", on: true))))
+        i.ctx.front = nil
+        i.ctx.frontLeftAlone = .init(pid: 10, name: "Safari", count: 3)
+        let m = MenuModel.build(i)
+        XCTAssertTrue(m.contains(.item(title: "Stop leaving Safari alone", keys: nil,
+                                       action: .leaveAlone(bundleID: "com.apple.Safari", on: false))))
+        let t = titles(m)
+        XCTAssertEqual(t[t.firstIndex(of: "Pause Window Shepherd")! + 1], "Stop leaving Safari alone", "next to Pause")
+    }
+
     func testLeftAloneFooterNamesTheList() {
         var i = inputs()
         XCTAssertFalse(titles(MenuModel.build(i)).contains { $0.hasPrefix("Left alone") }, "no list, no line")

@@ -242,4 +242,28 @@ final class ReviewFixes1201Tests: XCTestCase {
         XCTAssertEqual(alerts, ["Chrome is on your leave-alone list"])
         XCTAssertEqual(sys.setCount(7), 0)
     }
+
+    // MARK: The menu's leave-alone row
+
+    func testMenuContextNamesTheFrontAppsBundle() {
+        addApp(10, "Safari", windows: [(1, rect(100))])
+        addApp(20, "Chrome", windows: [(7, rect(300))])
+        sys.front = 10
+        let s = make(leaveAlone: ["test.Chrome"])
+        XCTAssertEqual(s.menuContext().frontBundle, "test.Safari")
+        sys.front = 20
+        XCTAssertEqual(s.menuContext().frontBundle, "test.Chrome", "a left-alone app in front still gets its row")
+        sys.front = nil
+        XCTAssertNil(s.menuContext().frontBundle)
+    }
+
+    func testLeaveAloneSetAddsAndRemoves() {
+        let suite = "ws-test-" + UUID().uuidString
+        let d = UserDefaults(suiteName: suite)!
+        defer { d.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(LeaveAlone.set("com.a", true, d), ["com.a"])
+        XCTAssertEqual(LeaveAlone.set("com.b", true, d), ["com.a", "com.b"])
+        XCTAssertEqual(LeaveAlone.set("com.a", false, d), ["com.b"])
+        XCTAssertEqual(LeaveAlone.current(d), ["com.b"], "saved")
+    }
 }
