@@ -4,7 +4,7 @@ import AppKit
 /// drawn in code so it's sharp at every scale. A template image (macOS tints
 /// it for light and dark menu bars); the busy version is white on red.
 enum MenuBarGlyph {
-    static let size = NSSize(width: 22, height: 16)
+    static let size = NSSize(width: 20, height: 16)
 
     static func image(busy: Bool) -> NSImage {
         let img = NSImage(size: size, flipped: true) { _ in
@@ -26,8 +26,8 @@ enum MenuBarGlyph {
 
     private static func draw(_ ctx: CGContext, color: NSColor, busy: Bool) {
         let line: CGFloat = 1.3
-        let back = CGRect(x: 7.5, y: 5.5, width: 8.5, height: 6.5)
-        let front = CGRect(x: 11, y: 8.5, width: 9.5, height: 6.5)
+        let back = CGRect(x: 5.5, y: 5.5, width: 8.5, height: 6.5)
+        let front = CGRect(x: 9, y: 8.5, width: 9.5, height: 6.5)
         ctx.setStrokeColor(color.cgColor)
         ctx.setLineWidth(line)
         ctx.setLineCap(.round)
@@ -46,8 +46,8 @@ enum MenuBarGlyph {
         }
         window(ctx, front)
 
-        // The crook: a staff up the left, its hook coming down to rest on the
-        // back window's title bar, like the app icon.
+        // The crook: a staff up the left, its curl coming down over the back
+        // window's title bar, like the app icon.
         let staffX: CGFloat = 2.5, r: CGFloat = 3
         let hook = CGPoint(x: staffX + r, y: 4.2)
         let path = CGMutablePath()
