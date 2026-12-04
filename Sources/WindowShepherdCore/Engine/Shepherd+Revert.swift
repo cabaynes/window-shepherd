@@ -64,6 +64,7 @@ extension Shepherd {
         Log.info("revert \(Screens.setupLabel(system.screens())) to its frozen copy (\(copy.layout.count) windows)")
         book.restoredIds = []
         revertPending = nowSeconds + restoreTiming.patience
+        if held { resumeRestore = true }   // another app's hold: it runs when the hold ends
         restore()
         updateBusy()
     }

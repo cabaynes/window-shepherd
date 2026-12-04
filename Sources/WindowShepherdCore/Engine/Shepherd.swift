@@ -193,6 +193,11 @@ public final class Shepherd {
         }
     }
 
+    /// While another app holds Window Shepherd still: when the hold runs out (engine clock).
+    var holdUntil: Double?
+    /// When the last hold ended (engine clock): moves seen just after are the other app's.
+    var heldEndedAt: Double?
+
     /// Accessibility is missing (the app sets it): a refused move says so, not "paused".
     public var needsAccess = false
     /// A move was refused for want of Accessibility: the app shows how to grant it.
@@ -329,7 +334,7 @@ public final class Shepherd {
             }
             guard book.lastSetup == startSetup else { return }
             recordNow(tally.ids)
-            if resumeRestore {
+            if resumeRestore && !held {   // held: the hold's end picks it up
                 resumeRestore = false
                 schedulePass(after: 0.1)
                 updateBusy()

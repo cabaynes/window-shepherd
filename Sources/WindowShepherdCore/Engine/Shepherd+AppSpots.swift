@@ -12,13 +12,14 @@ extension Shepherd {
         Log.info("Mac woke from sleep")   // so a restore right after a wake can be told apart in the log
     }
 
-    /// Shortly after the app launched, a screen change or a wake, a window that
-    /// moves is likely macOS's or the app's guess, not yours. Cheap: no app calls.
+    /// Shortly after the app launched, a screen change, a wake or another app's hold, a
+    /// window that moves is likely macOS's, the app's or the other app's doing, not yours. Cheap: no app calls.
     func inGuessingPeriod(pid: pid_t) -> Bool {
         let period = restoreTiming.guessing
         if let launched = system.launchDate(pid: pid), now().timeIntervalSince(launched) < period { return true }
         if nowSeconds - book.changedAt < period { return true }
         if let wokeAt, nowSeconds - wokeAt < period { return true }
+        if let heldEndedAt, nowSeconds - heldEndedAt < Self.afterHold { return true }   // the other app's move
         return false
     }
 

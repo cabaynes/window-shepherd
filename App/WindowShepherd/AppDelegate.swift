@@ -20,6 +20,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// while this app actually works (it has the Accessibility permission).
     static let activeNotification = Notification.Name("com.windowshepherd.WindowShepherd.active")
     static let queryNotification = Notification.Name("com.windowshepherd.WindowShepherd.query")
+    /// Another app asks Window Shepherd to hold still while it moves windows: object "1"
+    /// starts (or renews) a hold, "0" ends it; a hold ends by itself after 60 s. Not a
+    /// pause: the hotkeys, the Pause item and the "active" notice stay as they are.
+    static let holdNotification = Notification.Name("com.windowshepherd.WindowShepherd.hold")
 
     private var isDuplicate = false
     /// Set once the app has really launched: a copy still waiting out the
@@ -125,6 +129,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         dnc.addObserver(forName: Self.queryNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.announce() }
+        }
+        dnc.addObserver(forName: Self.holdNotification, object: nil, queue: .main) { [weak self] note in
+            let on = (note.object as? String) == "1"
+            MainActor.assumeIsolated { self?.shepherd.hold(on) }
         }
         #if DEBUG
         // Development: `open "Window Shepherd.app" --args -WSOpenSettings YES` opens Customize Shortcuts.

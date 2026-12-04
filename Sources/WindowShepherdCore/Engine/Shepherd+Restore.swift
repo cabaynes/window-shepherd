@@ -7,7 +7,8 @@ import Foundation
 extension Shepherd {
     /// The 2 s timer. Cheap: the fast window list only.
     public func tick() {
-        guard !paused else { return }
+        expireHold()
+        guard !paused && !held else { return }
         // Safety net: a job that outlived its own deadline is stale; clear it
         // so it can't pause snapshots (and so auto-restore) forever.
         runner.clearIfStale(now: now())
@@ -20,7 +21,7 @@ extension Shepherd {
     /// The screens changed (macOS told us). The 2 s tick catches the change
     /// anyway if this is missed, e.g. while asleep.
     public func screensChanged() {
-        guard !paused else { return }
+        guard !paused && !held else { return }
         checkScreens()
     }
 
@@ -237,7 +238,7 @@ extension Shepherd {
     /// arrangement); later passes and the Retry row don't inherit it, but a Revert that has to
     /// wait for another job (or is interrupted by your move) keeps it until it runs (`revertPending`).
     func restore(patience: TimeInterval? = nil, recordsSpots: Bool = false) {
-        guard !paused else { return }
+        guard !paused && !held else { return }
         let screens = system.screens()
         let key = Screens.setupKey(screens)
         guard book.layouts[key] != nil || !book.homeless.isEmpty || spots.spots[key]?.isEmpty == false else {
