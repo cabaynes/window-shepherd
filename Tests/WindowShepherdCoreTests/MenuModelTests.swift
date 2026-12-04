@@ -28,6 +28,28 @@ final class MenuModelTests: XCTestCase {
         XCTAssertEqual(titles(m)[2], "Retry 1 window that didn't move")
     }
 
+    func testRevertRowNamesTheWindows() {
+        var i = inputs()
+        let at = Date()
+        i.revert = RevertInfo(label: "A + B", at: at, notWhere: 2, titles: ["Mail — Inbox", "Safari — Doc"])
+        let m = MenuModel.build(i)
+        XCTAssertEqual(Array(m.prefix(4)), [
+            .item(title: "Put back 2 windows as they were at \(MenuModel.revertTime(at, now: at))", keys: nil, action: .revert),
+            .item(title: "Mail — Inbox", keys: nil, action: .revert, indent: 1),
+            .item(title: "Safari — Doc", keys: nil, action: .revert, indent: 1),
+            .separator,
+        ])
+    }
+
+    func testRevertRowListsAtMostEight() {
+        var i = inputs()
+        i.revert = RevertInfo(label: "A + B", at: Date(), notWhere: 10, titles: (1...10).map { "App — \($0)" })
+        let t = titles(MenuModel.build(i))
+        XCTAssertEqual(t[8], "App — 8")
+        XCTAssertEqual(t[9], "and 2 more")
+        XCTAssertEqual(t[10], "-")
+    }
+
     func testRevertRowSingular() {
         var i = inputs()
         let at = Date()

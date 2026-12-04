@@ -233,6 +233,7 @@ final class ShepherdRestoreTests: XCTestCase {
         s.apply(Selection(byPid: [10: [1]]), placer: .fraction(0.5, on: .fixed(uuid: lap.uuid)), label: "Built-in")
         await waitUntil(4) { !s.isBusy }
         XCTAssertEqual(s.revertInfo()?.notWhere, 1)
+        XCTAssertEqual(s.revertInfo()?.titles, ["Safari — Doc"], "names the window that isn't where it was")
         XCTAssertEqual(s.revertInfo()?.label, Screens.setupLabel([lap, dell]))
         s.revert()
         await waitUntil(4) { !s.isBusy }
@@ -251,6 +252,29 @@ final class ShepherdRestoreTests: XCTestCase {
         XCTAssertEqual(sys.frameOf(1)?.minX ?? 0, 1100, accuracy: 0.5)
         XCTAssertEqual(sys.frameOf(2)?.minX ?? 0, 1300, accuracy: 0.5)
         XCTAssertFalse(alerts.contains { $0.contains("interrupted") }, "replaced quietly, not interrupted")
+    }
+
+    func testFlashReadsRevertTitlesFromAccessibility() async {
+        // No Screen Recording: the window list has no titles. A window that isn't where it was,
+        // but isn't in a Retry offer either (you moved it), is still named once the icon flashes.
+        sys.addApp(10, "Safari", windows: [(1, rect(1100)), (2, rect(1300))], title: nil)
+        sys.axTitles[1] = "GitHub"
+        let s = make()
+        s.tick()
+        sys.allScreens = [lap]
+        move(1, to: rect(50)); move(2, to: rect(80))
+        s.screensChanged()
+        await waitUntil { !s.isBusy }
+        sys.allScreens = [lap, dell]
+        s.tick()
+        await waitUntil(4) { !s.isBusy }
+        s.apply(Selection(byPid: [10: [1]]), placer: .fraction(0.5, on: .fixed(uuid: lap.uuid)), label: "Built-in")
+        await waitUntil(4) { !s.isBusy }
+        XCTAssertNil(s.retryOffer)
+        XCTAssertNil(s.axTitles[1], "nothing has asked for it yet")
+        s.setFlashing(true)
+        await waitUntil(3) { s.axTitles[1] != nil }
+        XCTAssertEqual(s.revertInfo()?.titles, ["Safari — GitHub"])
     }
 
     func testNoRevertWithoutFrozenCopy() {

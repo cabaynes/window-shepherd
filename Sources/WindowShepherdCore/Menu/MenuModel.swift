@@ -91,17 +91,12 @@ public enum MenuModel {
             let n = r.notWhere, when = revertTime(r.at, now: Date())
             menu.append(.item(title: n == 1 ? "Put back 1 window as it was at \(when)" : "Put back \(n) windows as they were at \(when)",
                               keys: nil, action: .revert))
+            menu += windowRows(r.titles, action: .revert)
             menu.append(.separator)
         }
         if let r = i.retry {
             menu.append(.item(title: "Retry \(r.count) window\(r.count == 1 ? "" : "s") that didn't move", keys: nil, action: .retry(at: i.retryAt)))
-            for (n, t) in r.titles.enumerated() {
-                if n == 8 {
-                    menu.append(.item(title: "and \(r.titles.count - 8) more", keys: nil, action: .retry(at: i.retryAt), indent: 1))
-                    break
-                }
-                menu.append(.item(title: t, keys: nil, action: .retry(at: i.retryAt), indent: 1))
-            }
+            menu += windowRows(r.titles, action: .retry(at: i.retryAt))
             menu.append(.separator)
         }
         func key(_ o: Owner, _ s: Scope, next: Bool = false, screen: Int? = nil) -> String? {
@@ -168,6 +163,14 @@ public enum MenuModel {
         if !i.leftAloneApps.isEmpty { menu.append(.note("Left alone: " + i.leftAloneApps.joined(separator: ", "))) }
         menu.append(.item(title: "Quit Window Shepherd", keys: nil, action: .quit))
         return menu
+    }
+
+    /// The windows a Put back or Retry row is about, indented under it: at most 8, then
+    /// "and N more". Clicking one does what the row does.
+    static func windowRows(_ titles: [String], action: MenuAction) -> [MenuNode] {
+        var rows = titles.prefix(8).map { MenuNode.item(title: $0, keys: nil, action: action, indent: 1) }
+        if titles.count > 8 { rows.append(.item(title: "and \(titles.count - 8) more", keys: nil, action: action, indent: 1)) }
+        return rows
     }
 
     /// The "This window" row's title.

@@ -6,8 +6,12 @@ public struct RevertInfo: Equatable {
     public let label: String
     public let at: Date
     public let notWhere: Int
+    /// Those windows, "App — Title", sorted.
+    public let titles: [String]
 
-    public init(label: String, at: Date, notWhere: Int) { self.label = label; self.at = at; self.notWhere = notWhere }
+    public init(label: String, at: Date, notWhere: Int, titles: [String] = []) {
+        self.label = label; self.at = at; self.notWhere = notWhere; self.titles = titles
+    }
 }
 
 /// The frozen-copy side of auto-restore: the flashing icon when a restore
@@ -16,6 +20,7 @@ extension Shepherd {
     func setFlashing(_ on: Bool) {
         guard on != flashing else { return }
         flashing = on
+        if on { _ = revertInfo() }   // reads the left-behind windows' titles before you open the menu
         onFlashChanged?(on)
     }
 
@@ -37,17 +42,23 @@ extension Shepherd {
     }
 
     /// The Revert row for the screens connected now, or nil: no screen change
-    /// into them yet, or nothing frozen for them. Cheap (fast window list).
+    /// into them yet, or nothing frozen for them. Cheap (fast window list); the
+    /// titles the window list lacks are asked of Accessibility in the background.
     public func revertInfo() -> RevertInfo? {
         let screens = system.screens()
         let key = Screens.setupKey(screens)
         guard lastChange?.key == key, let copy = book.frozen[key] else { return nil }
-        var notWhere = 0
+        var titles: [String] = [], untitled: [pid_t: Set<UInt32>] = [:]
         for w in engineWindows() {
-            guard let e = copy.layout[String(w.id)] else { continue }
-            if !Geometry.sameSpot(Geometry.whereIs(w.frame, in: screens), e.spot) { notWhere += 1 }
+            guard let e = copy.layout[String(w.id)],
+                  !Geometry.sameSpot(Geometry.whereIs(w.frame, in: screens), e.spot) else { continue }
+            let t = w.title?.isEmpty == false ? w.title : axTitles[w.id]
+            if t == nil { untitled[w.pid, default: []].insert(w.id) }
+            titles.append(retryTitle(app: w.app, title: t))
         }
-        return RevertInfo(label: Screens.setupLabel(screens), at: Date(timeIntervalSince1970: copy.at), notWhere: notWhere)
+        fetchAXTitles(untitled)
+        return RevertInfo(label: Screens.setupLabel(screens), at: Date(timeIntervalSince1970: copy.at),
+                          notWhere: titles.count, titles: titles.sorted())
     }
 
     /// Put every window in the frozen copy back where it was, replacing any
