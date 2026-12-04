@@ -23,6 +23,14 @@ Unplug your external monitor and macOS piles every window onto the laptop screen
 - A spot is recorded only after it's been seen twice, 2 seconds apart. So the moment mid-unplug, when macOS shoves everything aside, is never saved as "home".
 - Windows that are minimized, hidden or on another Space are kept for 30 days rather than forgotten.
 
+### Remembers each app's usual spots
+
+- Windows also go back to their app's usual spots after the app relaunches or the Mac restarts, not only after a screen change.
+- A new window goes to a free spot its app has used before on that screen setup. It's placed once, a couple of seconds after it opens, and then left alone.
+- It learns spots only from moves you make and moves it makes, never from where an app puts its own windows. For a minute after an app launches, the screens change or the Mac wakes, it learns nothing unless you've used the mouse.
+- New document windows (Preview, Pages, Word, VLC and other document apps) stay where their app opens them, because the app sizes them to fit the document.
+- Windows in native full screen are never moved.
+
 ### Moves windows from the ⧉ menu
 
 Pick an action, then who it applies to:
@@ -81,7 +89,7 @@ The rule this app is built around: **nothing may hang or slow the Mac.** Window 
 - **The only polling is a cheap 2-second check** of the screen setup. It reads the window list only, which also catches screen changes macOS forgot to announce (after sleep, for example). The one other timer is a once-a-second permission check, and it runs only while the first-run window is open.
 - **The ⧉ turns red** while a move or restore is running, so you know when to keep your hands off. It flashes red when a restore has finished but left windows behind (steady red with Reduce motion on).
 
-The engine is covered by more than 200 unit tests. They include a fake "hung app" that must not delay the main thread or other apps, screens unplugged mid-move, and restores you interrupt by moving a window yourself.
+The engine is covered by more than 400 unit tests. They include a fake "hung app" that must not delay the main thread or other apps, screens unplugged mid-move, and restores you interrupt by moving a window yourself.
 
 ## Install
 
