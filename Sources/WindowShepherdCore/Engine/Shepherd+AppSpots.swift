@@ -42,10 +42,16 @@ extension Shepherd {
         // Two sightings: the new spot was first seen at the previous snapshot,
         // so the move happened after the one before that.
         let mouse = system.lastMouseUse()
-        guard snapshotTimes.count == 2, mouse.map({ $0 > snapshotTimes[0] }) == true else { return }
+        let used = snapshotTimes.count == 2 && mouse.map { $0 > snapshotTimes[0] } == true
         let beingPlaced = placing?.key == key ? placing?.pending ?? [] : []
         for w in windows where moved.contains(String(w.id)) && !beingPlaced.contains(String(w.id)) {
-            recordSpot(w, key: key, screens: screens, why: "moved with the mouse")
+            if used {
+                recordSpot(w, key: key, screens: screens, why: "moved with the mouse")
+            } else if isMainWindow(String(w.id)) == true, let spot = Geometry.whereIs(w.frame, in: screens) {
+                // Logged so whatever moved it (the app, macOS, another tool) shows up in the log.
+                let name = screens.first { $0.uuid == spot.scr }?.name ?? spot.scr
+                Log.info("\(w.app) window \(w.id) moved to \(name) (\(Self.unitLabel(spot.unit))) without the mouse: not learned")
+            }
         }
     }
 

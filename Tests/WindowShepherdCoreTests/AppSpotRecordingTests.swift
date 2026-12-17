@@ -111,6 +111,7 @@ final class AppSpotRecordingTests: XCTestCase {
         let lines = log().components(separatedBy: "\n").filter { $0.contains("Safari window 1: app spot now DELL") }
         XCTAssertEqual(lines.count, 1, log())
         XCTAssertTrue(lines.first?.hasSuffix("moved with the mouse") == true, log())
+        XCTAssertFalse(log().contains("without the mouse"), log())
     }
 
     /// Messages, 2026-12-17: something shrank its window with no mouse use, long after it
@@ -138,6 +139,10 @@ final class AppSpotRecordingTests: XCTestCase {
         s.tick(); s.tick(); s.tick()
         XCTAssertTrue(Geometry.sameSpot(s.book.layouts[key]?["1"]?.spot, place(rect(1500))), "the move was confirmed")
         XCTAssertTrue(spots(s, "Safari").isEmpty)
+        let label = Shepherd.unitLabel(place(rect(1500)).unit)
+        let lines = log().components(separatedBy: "\n").filter { $0.contains("without the mouse") }
+        XCTAssertEqual(lines.count, 1, log())
+        XCTAssertTrue(lines.first?.hasSuffix("Safari window 1 moved to DELL (\(label)) without the mouse: not learned") == true, log())
     }
 
     func testAppOpenedWindowNeverRecords() async {
