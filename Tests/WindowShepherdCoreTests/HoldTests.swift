@@ -276,8 +276,9 @@ final class HoldTests: XCTestCase {
         XCTAssertTrue(spots(s, "Safari").isEmpty, "its move isn't learned as yours after the hold either")
         XCTAssertTrue(Geometry.sameSpot(s.book.layouts[key]?["1"]?.spot, Geometry.whereIs(rect(1500), in: sys.screens())),
                       "the per-window memory still records where it is")
-        // Later, a move of yours is learned again.
+        // Later, a move of yours (with the mouse) is learned again.
         clock = clock.addingTimeInterval(30)
+        sys.locked { sys.mouseUsed = Date(); sys.mouseDragged = sys.mouseUsed }
         move(1, to: rect(1700))
         s.tick(); s.tick()
         XCTAssertEqual(spots(s, "Safari").count, 1)

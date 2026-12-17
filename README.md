@@ -27,7 +27,7 @@ Unplug your external monitor and macOS piles every window onto the laptop screen
 
 - Windows also go back to their app's usual spots after the app relaunches or the Mac restarts, not only after a screen change.
 - A new window goes to a free spot its app has used before on that screen setup. It's placed once, a couple of seconds after it opens, and then left alone.
-- It learns spots only from moves you make and moves it makes, never from where an app puts its own windows. For a minute after an app launches, the screens change or the Mac wakes, it learns nothing unless you've used the mouse.
+- It learns spots only from windows you move or resize with the mouse, and from its own moves. A window that changes size or position without the mouse (an app resizing its own window, or another tool's keyboard shortcut) never becomes one of its spots.
 - New document windows (Preview, Pages, Word, VLC and other document apps) stay where their app opens them, because the app sizes them to fit the document.
 - Windows in native full screen are never moved.
 

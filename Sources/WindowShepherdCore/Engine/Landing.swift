@@ -79,7 +79,7 @@ extension Shepherd {
             if !Self.landed(w.frame, wanted: e.wanted, resizable: e.resizable) {
                 misses.append((e, w))
             } else if let last = lastRecorded[String(e.id)], last.at >= e.at {
-                recordSpot(w, key: key, screens: screens)   // its record read the list too soon (an app that applies frames late)
+                recordSpot(w, key: key, screens: screens, why: "moved by Window Shepherd")   // its record read the list too soon (an app that applies frames late)
             }
         }
         guard !misses.isEmpty else { return }

@@ -78,8 +78,6 @@ public final class Shepherd {
     /// Main windows of document apps that showed no file at the first look: looked at once
     /// more before they're placed (an app can attach the file a moment late).
     var documentUnconfirmed = Set<String>()
-    /// When the Mac last woke (a guessing period follows).
-    var wokeAt: Double?
     /// App spots changed since the last save (saved at most once per tick).
     var spotsDirty = false
     /// Window id → the spot it held before its latest record (nil = none) and when, kept briefly
@@ -195,8 +193,6 @@ public final class Shepherd {
 
     /// While another app holds Window Shepherd still: when the hold runs out (engine clock).
     var holdUntil: Double?
-    /// When the last hold ended (engine clock): moves seen just after are the other app's.
-    var heldEndedAt: Double?
 
     /// Accessibility is missing (the app sets it): a refused move says so, not "paused".
     public var needsAccess = false
@@ -464,7 +460,7 @@ public final class Shepherd {
         book.recordNow(ids: ids, key: key, windows: windows, screens: screens, now: nowSeconds)
         store.save(book.layouts)
         guard key == book.lastSetup else { return }
-        for w in windows where ids.contains(String(w.id)) { recordSpot(w, key: key, screens: screens) }
+        for w in windows where ids.contains(String(w.id)) { recordSpot(w, key: key, screens: screens, why: "moved by Window Shepherd") }
     }
 
     /// The front app (whole app) or its front window; nil if no app is in front,
@@ -699,8 +695,8 @@ public struct RestoreTiming {
     public var patience: TimeInterval = 60
     /// How long after a screen change a window that was off screen is put back when it shows up.
     public var offscreenFor: TimeInterval = 600
-    /// How long after an app launches, a screen change or a wake a window that moves
-    /// by itself is taken for macOS's or the app's guess, not your placement.
+    /// How long after an app launches its windows count as "opened at launch" (new windows
+    /// noticed when Window Shepherd starts, and the placement log line).
     public var guessing: TimeInterval = 60
 
     public init(passes: [TimeInterval] = [3, 10, 20], busyRecheck: TimeInterval = 5, unsettledLimit: TimeInterval = 60,

@@ -8,6 +8,8 @@ final class AppSpotRecordingTests: XCTestCase {
     var store: LayoutStore!
     var spotStore: AppSpotStore!
     var clock = Date()
+    var logFile: URL!
+    var savedLog: URL!
     let lap = screen(1, "Built-in", x: 0, builtin: true)
     let dell = screen(2, "DELL", x: 1000, w: 2560, h: 1440)
     let ninety = UnitRect(x: 0.05, y: 0.05, w: 0.9, h: 0.9)
@@ -19,6 +21,19 @@ final class AppSpotRecordingTests: XCTestCase {
         store = LayoutStore(url: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json"))
         spotStore = AppSpotStore(url: AppSpotStore.url(beside: store.url))
         clock = Date()
+        logFile = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".log")
+        savedLog = Log.fileURL
+        Log.fileURL = logFile
+    }
+
+    override func tearDown() async throws {
+        Log.flush()
+        Log.fileURL = savedLog
+    }
+
+    func log() -> String {
+        Log.flush()
+        return (try? String(contentsOf: logFile, encoding: .utf8)) ?? ""
     }
 
     func make() -> Shepherd {
@@ -79,13 +94,50 @@ final class AppSpotRecordingTests: XCTestCase {
         XCTAssertEqual(spotStore.load()?[key]?["test.Safari"]?.count, 1)
     }
 
-    func testUserMoveOutsideGuessingRecordsSpot() async {
+    func testHotkeyMoveLogsTheSpotItLearns() async {
         let s = await knownWindow()
-        move(1, to: rect(1500))
-        s.tick(); s.tick()
+        s.apply(Selection(pid: 10), placer: .fraction(0.9, on: .fixed(uuid: dell.uuid)), label: "DELL (90%)")
+        await waitUntil { !s.isBusy }
+        XCTAssertTrue(log().contains("Safari window 1: app spot now DELL (90% centered), moved by Window Shepherd"), log())
+    }
+
+    func testDragOutsideGuessingRecordsSpot() async {
+        let s = await knownWindow()
+        drag(1, to: rect(1500))
+        s.tick(); s.tick(); s.tick(); s.tick()
         let list = spots(s, "Safari")
         XCTAssertEqual(list.count, 1)
         XCTAssertTrue(Geometry.sameSpot(list.first?.spot, place(rect(1500))))
+        let lines = log().components(separatedBy: "\n").filter { $0.contains("Safari window 1: app spot now DELL") }
+        XCTAssertEqual(lines.count, 1, log())
+        XCTAssertTrue(lines.first?.hasSuffix("moved with the mouse") == true, log())
+    }
+
+    /// Messages, 2026-12-17: something shrank its window with no mouse use, long after it
+    /// launched; that size was learned and the next Messages window was sent there.
+    /// A move without the mouse is never learned, whenever it happens.
+    func testWindowShrunkWithoutTheMouseKeepsItsSpot() async {
+        let s = await knownWindow()
+        s.apply(Selection(pid: 10), placer: .fraction(0.9, on: .fixed(uuid: dell.uuid)), label: "DELL (90%)")
+        await waitUntil { !s.isBusy }
+        clock = clock.addingTimeInterval(Shepherd.landingCheckAfter + 1)
+        s.tick()   // its landing is checked: in its spot
+        let small = CGRect(x: 1650, y: 1100, width: 560, height: 300)
+        move(1, to: small)
+        s.tick(); s.tick(); s.tick()
+        XCTAssertTrue(Geometry.sameSpot(s.book.layouts[key]?["1"]?.spot, place(small)), "the per-window memory still records it")
+        let list = spots(s, "Safari")
+        XCTAssertEqual(list.count, 1)
+        XCTAssertTrue(Geometry.sameSpot(list.first?.spot, Spot(scr: dell.uuid, unit: ninety)), "\(list)")
+        XCTAssertFalse(log().contains("moved with the mouse"), log())
+    }
+
+    func testMoveWithoutTheMouseIsNeverLearned() async {
+        let s = await knownWindow()
+        move(1, to: rect(1500))
+        s.tick(); s.tick(); s.tick()
+        XCTAssertTrue(Geometry.sameSpot(s.book.layouts[key]?["1"]?.spot, place(rect(1500))), "the move was confirmed")
+        XCTAssertTrue(spots(s, "Safari").isEmpty)
     }
 
     func testAppOpenedWindowNeverRecords() async {

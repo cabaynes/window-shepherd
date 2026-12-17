@@ -6,51 +6,46 @@ extension Shepherd {
     /// How long a window's spot before its latest record is kept.
     static let lastRecordedFor: Double = 10
 
-    /// The Mac woke from sleep: for a while, windows that move are macOS's doing.
+    /// The Mac woke from sleep (logged, so a restore right after a wake can be told apart).
     public func didWake() {
-        wokeAt = nowSeconds
-        Log.info("Mac woke from sleep")   // so a restore right after a wake can be told apart in the log
-    }
-
-    /// Shortly after the app launched, a screen change, a wake or another app's hold, a
-    /// window that moves is likely macOS's, the app's or the other app's doing, not yours. Cheap: no app calls.
-    func inGuessingPeriod(pid: pid_t) -> Bool {
-        let period = restoreTiming.guessing
-        if let launched = system.launchDate(pid: pid), now().timeIntervalSince(launched) < period { return true }
-        if nowSeconds - book.changedAt < period { return true }
-        if let wokeAt, nowSeconds - wokeAt < period { return true }
-        if let heldEndedAt, nowSeconds - heldEndedAt < Self.afterHold { return true }   // the other app's move
-        return false
+        Log.info("Mac woke from sleep")
     }
 
     /// A confirmed placement: the window's app spot moves here (or a new one is
     /// added). Main windows only; one whose kind isn't known yet is skipped, and
     /// its next confirmed move records it.
-    func recordSpot(_ w: CGWindow, key: String, screens: [ScreenInfo]) {
+    /// `why` ends the log line written when the spot changes ("moved with the mouse").
+    func recordSpot(_ w: CGWindow, key: String, screens: [ScreenInfo], why: String) {
         let id = String(w.id)
         guard isMainWindow(id) == true, let bundle = system.bundleID(pid: w.pid),
               let spot = Geometry.whereIs(w.frame, in: screens) else { return }
         if placing?.key == key { releasePlacing(id) }   // a spot it was given but never sat in isn't its own
         let held = spots.holders[key]?[id].flatMap { h in spots.spots[key]?[bundle]?.first { $0.id == h } }
+        if !Geometry.sameSpot(held?.spot, spot) {
+            let name = screens.first { $0.uuid == spot.scr }?.name ?? spot.scr
+            Log.info("\(w.app) window \(id): app spot now \(name) (\(Self.unitLabel(spot.unit))), \(why)")
+        }
         lastRecorded[id] = (held, nowSeconds)
         spots.record(key: key, bundle: bundle, window: id, at: spot, now: nowSeconds)
         spotsDirty = true
     }
 
-    /// Windows whose confirmed spot changed at this snapshot: yours, unless it's
-    /// a guessing period and the mouse wasn't used since the move began. A new window
-    /// being placed is skipped: the move it shows came before the placement (the app
-    /// settling it), and the spot it's being placed in is already its own.
+    /// Windows whose confirmed spot changed at this snapshot: yours only if the mouse was
+    /// used since the move began (a drag, or a click: the green button's tiles, a title-bar
+    /// double-click). Without it the move was the app's, macOS's or another tool's, at any
+    /// time: on 2026-12-17 something shrank a Messages window long after launch, and the next
+    /// Messages window was sent to that size. A new window being placed is skipped: the move
+    /// it shows came before the placement (the app settling it), and the spot it's being
+    /// placed in is already its own.
     func recordMoves(_ moved: Set<String>, windows: [CGWindow], key: String, screens: [ScreenInfo]) {
         guard !moved.isEmpty else { return }
         // Two sightings: the new spot was first seen at the previous snapshot,
         // so the move happened after the one before that.
         let mouse = system.lastMouseUse()
-        let dragged = snapshotTimes.count == 2 && mouse.map { $0 > snapshotTimes[0] } == true
+        guard snapshotTimes.count == 2, mouse.map({ $0 > snapshotTimes[0] }) == true else { return }
         let beingPlaced = placing?.key == key ? placing?.pending ?? [] : []
-        for w in windows where moved.contains(String(w.id)) && !beingPlaced.contains(String(w.id))
-            && (dragged || !inGuessingPeriod(pid: w.pid)) {
-            recordSpot(w, key: key, screens: screens)
+        for w in windows where moved.contains(String(w.id)) && !beingPlaced.contains(String(w.id)) {
+            recordSpot(w, key: key, screens: screens, why: "moved with the mouse")
         }
     }
 
@@ -317,7 +312,7 @@ extension Shepherd {
             guard isMainWindow(id) != nil,
                   Geometry.sameSpot(book.layouts[key]?[id]?.spot, Geometry.whereIs(w.frame, in: screens)) else { continue }
             draggedNew.remove(id)
-            recordSpot(w, key: key, screens: screens)
+            recordSpot(w, key: key, screens: screens, why: "new window moved with the mouse")
         }
     }
 

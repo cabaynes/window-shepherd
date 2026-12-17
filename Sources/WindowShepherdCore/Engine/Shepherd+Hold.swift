@@ -10,9 +10,6 @@ extension Shepherd {
     /// The longest a hold lasts without a fresh "1", so an app that stops mid-move
     /// can't leave Window Shepherd held.
     public static let holdLimit: Double = 60
-    /// Seconds after a hold ends in which a move that shows up is the other app's
-    /// (two sightings take ~4 s), never learned as an app spot unless you drag it.
-    static let afterHold: Double = 10
 
     /// Held for another app's move (and nothing automatic happens).
     public var held: Bool { holdUntil != nil }
@@ -51,7 +48,6 @@ extension Shepherd {
     private func endHold(byLimit: Bool) {
         guard holdUntil != nil else { return }
         holdUntil = nil
-        heldEndedAt = nowSeconds
         Log.info(byLimit ? "hold ended (60-second limit)" : "hold ended (asked)")
         guard !paused else { return }   // your Pause stays; Resume does what follows itself
         leaveOpenWindowsWhereTheyAre()  // opened during the hold: the other app's, not new

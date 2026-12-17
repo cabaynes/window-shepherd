@@ -315,7 +315,8 @@ extension Shepherd {
                         }
                         if homeless || recordsSpots,
                            let w = self.system.visibleWindows().first(where: { String($0.id) == t.id }) {
-                            self.recordSpot(w, key: key, screens: screens)
+                            self.recordSpot(w, key: key, screens: screens,
+                                            why: homeless ? "your undocked-windows setting" : "put back by Revert")
                         }
                     },
                     onFullScreen: { [weak self] id in   // left alone on purpose: not left behind

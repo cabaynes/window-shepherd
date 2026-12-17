@@ -18,7 +18,7 @@ The first release. Window Shepherd started as a Hammerspoon script I used every 
 ### Remembers each app's usual spots
 - Windows go back to their app's usual spots after the app relaunches or the Mac restarts, not only after a screen change.
 - A new window goes to a free spot its app has used before on that screen setup. It's placed once, a couple of seconds after it opens, and never moved again after that.
-- Spots are learned only from moves you make and moves Window Shepherd makes, never from where an app puts its own windows. For 60 seconds after an app launches, the screens change or the Mac wakes, it doesn't learn anything unless you've used the mouse.
+- Spots are learned only from windows you move or resize with the mouse, and from Window Shepherd's own moves. A window that changes size or position without the mouse (an app resizing its own window, or another tool's keyboard shortcut) never becomes a spot.
 - New document windows (Preview, TextEdit, Pages, Word, VLC, IINA, Photoshop and other document apps) stay where their app opens them, because the app sizes them to fit the document.
 
 ### Moves windows with the keyboard and the ⧉ menu
